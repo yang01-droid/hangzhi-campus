@@ -1,0 +1,13 @@
+node_modules/
+unpackage/
+.hbuilderx/
+*.bak*
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
+CLOUD_BACKEND_HANDOFF.md
+utils/qzxyCrypto.js
+.DS_Store
+Thumbs.db

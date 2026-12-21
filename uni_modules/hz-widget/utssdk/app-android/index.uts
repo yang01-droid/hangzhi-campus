@@ -1,0 +1,42 @@
+import { UTSAndroid } from "io.dcloud.uts";
+import CourseReminderReceiver from "uts.sdk.modules.hzWidget.CourseReminderReceiver";
+
+export function pingHzWidget(): boolean {
+	return true;
+}
+
+export function syncNativeAlarms(alarmsJson: string): number {
+	const ctx = UTSAndroid.getAppContext();
+	if (ctx == null) return 0;
+	return CourseReminderReceiver.saveAndSchedule(ctx, alarmsJson);
+}
+
+export function fireNativeTestAlarm(delaySec: number): boolean {
+	const ctx = UTSAndroid.getAppContext();
+	if (ctx == null) return false;
+	return CourseReminderReceiver.scheduleTestAlarm(ctx, delaySec.toInt());
+}
+
+export function canNativeScheduleExact(): boolean {
+	const ctx = UTSAndroid.getAppContext();
+	if (ctx == null) return true;
+	return CourseReminderReceiver.canScheduleExact(ctx);
+}
+
+export function showNativeClassCountdown(title: string, content: string, endAtMs: number, shortPill: string): boolean {
+	const ctx = UTSAndroid.getAppContext();
+	if (ctx == null) return false;
+	return CourseReminderReceiver.showCountdownNotification(ctx, title, content, endAtMs.toLong(), shortPill);
+}
+
+export function cancelNativeClassCountdown(): boolean {
+	const ctx = UTSAndroid.getAppContext();
+	if (ctx == null) return false;
+	return CourseReminderReceiver.cancelCountdown(ctx);
+}
+
+export function canNativeHyperFocus(): boolean {
+	const ctx = UTSAndroid.getAppContext();
+	if (ctx == null) return false;
+	return CourseReminderReceiver.canShowHyperFocus(ctx);
+}

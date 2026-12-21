@@ -1,0 +1,23 @@
+{
+  "id": "hz-widget",
+  "displayName": "航职校园桌面课表小组件",
+  "version": "1.4.0",
+  "description": "Android 4x2 今日课表桌面小组件",
+  "keywords": ["widget", "schedule"],
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": [],
+    "platforms": {
+      "cloud": {
+        "tcb": "n",
+        "aliyun": "n"
+      },
+      "client": {
+        "App": {
+          "app-vue": "y",
+          "app-nvue": "y"
+        }
+      }
+    }
+  }
+}

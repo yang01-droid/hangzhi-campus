@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <receiver
+            android:name="uts.sdk.modules.hzWidget.ScheduleWidgetProvider"
+            android:exported="true"
+            android:label="航职课表 · 深色">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.hangzhi.campus.ACTION_UPDATE_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hz_schedule_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="uts.sdk.modules.hzWidget.ScheduleWidgetLightProvider"
+            android:exported="true"
+            android:label="航职课表 · 浅色">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.hangzhi.campus.ACTION_UPDATE_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hz_schedule_widget_light_info" />
+        </receiver>
+
+        <receiver
+            android:name="uts.sdk.modules.hzWidget.CourseReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.hangzhi.campus.ACTION_COURSE_REMINDER" />
+                <action android:name="com.hangzhi.campus.ACTION_STOP_COUNTDOWN" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
