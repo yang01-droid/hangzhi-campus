@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>航职校园 · 重庆航天职业技术学院校园客户端</title>
+  <meta name="description" content="航职校园 — 面向重庆航天职业技术学院的轻量化开源校园客户端：课表同步、宿舍水电、公寓洗澡、成绩绩点、快递身份码、空教室查询，免费无广告。" />
+  <link rel="icon" href="./assets/app_icon.png" />
+  <style>
+    :root {
+      --bg: #F8FAFF;
+      --surface: #FFFFFF;
+      --surface-soft: #F1F5FD;
+      --text: #0F172A;
+      --text-sub: #475569;
+      --text-muted: #64748B;
+      --brand: #1D4ED8;
+      --brand-2: #0EA5E9;
+      --brand-soft: #EFF6FF;
+      --border: rgba(15, 23, 42, 0.08);
+      --radius-lg: 22px;
+      --radius-md: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; }
+    body {
+      background:
+        radial-gradient(ellipse 90% 42% at 50% 0%, #E6F0FF 0%, #F8FAFF 58%, #FFFFFF 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Header */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(248, 250, 255, 0.86);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.16);
+    }
+    .brand-name {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: -0.3px;
+    }
+    .gh-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .gh-pill:active { transform: scale(0.96); background: #F1F5F9; }
+    .nav-row {
+      display: flex;
+      justify-content: space-around;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 8px 16px 10px;
+      border-top: 1px solid rgba(15, 23, 42, 0.05);
+    }
+    .nav-row a {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      text-decoration: none;
+      padding: 2px 8px;
+    }
+    .nav-row a:hover { color: var(--brand); }
+
+    /* Hero */
+    .hero {
+      text-align: center;
+      padding: 36px 0 26px;
+    }
+    .school-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(29, 78, 216, 0.08);
+      color: var(--brand);
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .hero-title {
+      font-size: clamp(38px, 10vw, 52px);
+      font-weight: 900;
+      line-height: 1.18;
+      letter-spacing: -1px;
+      color: var(--text);
+    }
+    .hero-highlight {
+      position: relative;
+      display: inline-block;
+      background: linear-gradient(135deg, #1D4ED8 0%, #0EA5E9 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-highlight::after {
+      content: "";
+      position: absolute;
+      left: 2px;
+      right: 2px;
+      bottom: -4px;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(29, 78, 216, 0.28) 0%, rgba(14, 165, 233, 0.45) 100%);
+    }
+    .hero-desc {
+      margin: 22px auto 0;
+      max-width: 500px;
+      font-size: 15px;
+      color: var(--text-sub);
+      line-height: 1.7;
+    }
+
+    /* CTA Buttons */
+    .cta-row {
+      margin-top: 26px;
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn-primary {
+      flex: 1 1 210px;
+      max-width: 280px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      height: 54px;
+      padding: 0 22px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 800;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22), 0 3px 0 #1D4ED8;
+      transition: transform 0.15s ease;
+    }
+    .btn-primary:active { transform: translateY(2px); }
+    .btn-secondary {
+      flex: 0 1 140px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 54px;
+      padding: 0 18px;
+      border-radius: 16px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 700;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn-secondary:active { background: #F1F5F9; }
+
+    .meta-line {
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .meta-line a {
+      color: var(--brand);
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* Notice Card */
+    .notice-card {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-radius: var(--radius-lg);
+      background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFF 100%);
+      border: 1px solid rgba(29, 78, 216, 0.14);
+      text-align: left;
+    }
+    .notice-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #1E3A8A;
+      margin-bottom: 6px;
+    }
+    .notice-body {
+      font-size: 13.5px;
+      color: var(--text-sub);
+      line-height: 1.65;
+    }
+    .notice-pills {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill-tag {
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      border: 1px solid rgba(29, 78, 216, 0.14);
+      color: var(--brand);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Sections */
+    .section {
+      padding: 28px 0 8px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .sec-title {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--text);
+    }
+    .sec-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Features Grid */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 460px) {
+      .feat-grid { grid-template-columns: 1fr; }
+    }
+    .feat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+    }
+    .feat-ico {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: var(--brand-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      margin-bottom: 10px;
+    }
+    .feat-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .feat-desc {
+      font-size: 13px;
+      color: var(--text-sub);
+      line-height: 1.55;
+    }
+
+    /* Changelog Box */
+    .log-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+    }
+    .log-ver {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .log-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--brand);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .log-list {
+      font-size: 13.5px;
+      color: var(--text-sub);
+      white-space: pre-line;
+      line-height: 1.75;
+    }
+    .sha-line {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* FAQ */
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .faq-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+    .faq-q {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 5px;
+    }
+    .faq-a {
+      font-size: 13px;
+      color: var(--text-sub);
+      line-height: 1.6;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding: 36px 20px 44px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .footer a {
+      color: var(--brand);
+      text-decoration: none;
+      font-weight: 700;
+    }
+
+    /* QR Modal */
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(15, 23, 42, 0.52);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-mask.show { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 320px;
+      background: #FFFFFF;
+      border-radius: 26px;
+      padding: 24px 22px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+    }
+    .modal-box img {
+      width: 210px;
+      height: 210px;
+      border-radius: 12px;
+      margin: 14px auto;
+      display: block;
+    }
+    .modal-close {
+      margin-top: 8px;
+      width: 100%;
+      height: 44px;
+      border-radius: 12px;
+      border: none;
+      background: #0F172A;
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* WeChat / QQ Overlay */
+    .wx-tip {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.84);
+      color: #FFFFFF;
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      padding: 22px 26px;
+    }
+    .wx-tip.show { display: flex; }
+    .wx-arrow {
+      font-size: 40px;
+      line-height: 1;
+      margin-right: 6px;
+    }
+    .wx-card {
+      margin-top: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 18px;
+      padding: 16px 18px;
+      max-width: 300px;
+      font-size: 15px;
+      line-height: 1.65;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-top">
+      <a class="brand" href="#">
+        <img src="./assets/app_icon.png" alt="航职校园" />
+        <span class="brand-name">航职校园</span>
+      </a>
+      <a class="gh-pill" href="https://github.com/yang01-droid/hangzhi-campus" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+        </svg>
+        <span>GitHub ↗</span>
+      </a>
+    </div>
+    <nav class="nav-row">
+      <a href="#features">功能介绍</a>
+      <a href="#changelog">更新日志</a>
+      <a href="#faq">常见问题</a>
+      <a href="https://github.com/yang01-droid/hangzhi-campus" target="_blank" rel="noopener">开源源码</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="school-badge">🎓 重庆航天职业技术学院</div>
+      <h1 class="hero-title">
+        下一节课，<br /><span class="hero-highlight">去哪儿上</span>？
+      </h1>
+      <p class="hero-desc">
+        用航职校园同步教务课表，抬眼就能看到上课时间和教室。宿舍水电、公寓洗澡、成绩绩点、快递身份码，也都在这里。
+      </p>
+
+      <div class="cta-row">
+        <a id="btn-download" class="btn-primary" href="/hz/releases/hangzhi_1.0.107.apk">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 00-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.07 10.77 2.5 13.07 2.5 15.75h19c0-2.68-1.57-4.98-3.9-6.27zM8.5 13.5a1 1 0 110-2 1 1 0 010 2zm7 0a1 1 0 110-2 1 1 0 010 2z"/>
+          </svg>
+          <span>下载 Android 版</span>
+        </a>
+        <button id="btn-qr" class="btn-secondary" type="button">
+          <span>📱 扫码下载</span>
+        </button>
+      </div>
+
+      <div class="meta-line">
+        <span>Android 8.0 及以上</span>
+        <span>·</span>
+        <span id="meta-ver">v1.0.107</span>
+        <span>·</span>
+        <a id="gh-fallback" href="https://github.com/yang01-droid/hangzhi-campus/releases/latest" target="_blank" rel="noopener">GitHub 备用下载 ↗</a>
+      </div>
+
+      <div class="notice-card">
+        <div class="notice-title">免费 · 开源 · 零广告 · 本地直连</div>
+        <div class="notice-body">
+          由本校同学独立开发维护，客户端遵循 <strong>GPL-3.0</strong> 协议开源。教务、学工、财务登录凭据仅保存在你的手机本地，不经过任何第三方中转服务器。
+        </div>
+        <div class="notice-pills">
+          <span class="pill-tag">两江 / 其他校区自动作息</span>
+          <span class="pill-tag">4G 云端+蓝牙洗澡</span>
+          <span class="pill-tag">桌面课表小组件</span>
+          <span class="pill-tag">课前 30 分钟提醒</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="sec-head">
+        <h2 class="sec-title">核心功能</h2>
+        <span class="sec-sub">为航职日常高频场景打磨</span>
+      </div>
+      <div class="feat-grid">
+        <div class="feat-card">
+          <div class="feat-ico">📅</div>
+          <div class="feat-name">智能课表与多校区作息</div>
+          <div class="feat-desc">自动同步正方教务课表，支持上课实时进度条、今日课程展开、调休补课、夜间护盾与桌面小组件。</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-ico">⚡</div>
+          <div class="feat-name">宿舍水电一键查缴</div>
+          <div class="feat-desc">实时查欠费批次与近 10 次趋势条，支持自定义宿舍密码，一键直出微信支付码缴费。</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-ico">🚿</div>
+          <div class="feat-name">公寓洗澡一键开水</div>
+          <div class="feat-desc">4G 云端直连 / 蓝牙双模开阀，支持支付宝直充当前账号、常用水表秒切与停水自动结算。</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-ico">🎓</div>
+          <div class="feat-name">成绩绩点与第二课堂</div>
+          <div class="feat-desc">按学期筛选成绩并自动估算 4.0 绩点，90+ 标优；第二课堂、综合测评与期末 14 天倒计时一目了然。</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-ico">📦</div>
+          <div class="feat-name">快递身份码 & 空教室</div>
+          <div class="feat-desc">一键直达菜鸟、淘宝、拼多多驿站身份码；按教学楼与节次实时查空教室，自习不跑空。</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-ico">🛡️</div>
+          <div class="feat-name">脱敏诊断与换机迁移</div>
+          <div class="feat-desc">支持生成脱敏诊断报告与换机配置迁移码（不含密码），周课表壁纸与学期回顾长图一键导出。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="changelog">
+      <div class="sec-head">
+        <h2 class="sec-title">最新版本更新</h2>
+        <span class="sec-sub" id="log-sub">实时同步线上版本</span>
+      </div>
+      <div class="log-card">
+        <div class="log-ver">
+          <span class="log-badge" id="log-ver-badge">v1.0.107</span>
+          <span style="font-size:13px;font-weight:700;color:#475569;">Android 正式版</span>
+        </div>
+        <div class="log-list" id="log-notes">1. 首页课表升级：新增正在上课实时进度条、今日全部课程原地展开、期末考试 14 天倒计时自动置顶
+2. 学业体验升级：成绩单新增学期筛选与 4.0 估算绩点（90+ 标优）；第二课堂与综合测评同步大幅提速
+3. 校园生活升级：趣智洗澡新增本月消费胶囊与常用水表快切；精装快递身份码抽屉（官方图标直达菜鸟/淘宝/拼多多）
+4. 课表与工具增强：新增教务夜间护盾、调休补课覆盖、周课表壁纸与学期回顾长图导出、全局本地搜索、水电趋势条、脱敏诊断报告与换机配置迁移码</div>
+        <div class="sha-line" id="log-sha">SHA-256: 17dbac3c5ac0030ff4661f91df15b58756f2ac79952555f34aacef4d80a2ea06</div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="sec-head">
+        <h2 class="sec-title">常见问题</h2>
+      </div>
+      <div class="faq-list">
+        <div class="faq-item">
+          <div class="faq-q">1. 微信 / QQ 里点下载没反应怎么办？</div>
+          <div class="faq-a">微信和 QQ 内置浏览器默认拦截 APK 安装包。请点击右上角 <strong>⋯</strong>，选择<strong>「在浏览器中打开」</strong>后再点下载即可高速安装。</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q">2. 安装时手机提示「未备案 / 未知来源风险」正常吗？</div>
+          <div class="faq-a">属于个人独立开发应用未上架手机应用商店的常规提示。本项目客户端已开源，可核对上方 SHA-256 校验值后选择「继续安装」。</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q">3. 我不是两江校区，上课时间不一样怎么办？</div>
+          <div class="faq-a">App 默认两江校区（09:00 上课），在「课表 → 右上角设置 → 校区作息」切换或首次登录自动同步教务后，会自动适配你所在校区的上课作息。</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q">4. 目前支持苹果 iOS 吗？</div>
+          <div class="faq-a">当前主要维护 Android 版本；由于苹果 App Store 签名与审核限制，iOS 暂未提供直接安装包，后续进展会第一时间在此页同步。</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div>航职校园 · 重庆航天职业技术学院学生独立开发</div>
+    <div style="margin-top:6px;">
+      GPL-3.0 开源协议 · <a href="https://github.com/yang01-droid/hangzhi-campus" target="_blank" rel="noopener">GitHub 开源仓库</a>
+    </div>
+  </footer>
+
+  <!-- QR Modal -->
+  <div class="modal-mask" id="qr-modal">
+    <div class="modal-box">
+      <div style="font-size:17px;font-weight:900;">手机扫码访问本页</div>
+      <div style="font-size:12.5px;color:#64748B;margin-top:4px;">微信 / 浏览器扫一扫即可下载航职校园</div>
+      <img id="qr-img" alt="扫码下载" />
+      <button class="modal-close" id="qr-close" type="button">关闭</button>
+    </div>
+  </div>
+
+  <!-- WeChat / QQ Tip Overlay -->
+  <div class="wx-tip" id="wx-tip">
+    <div class="wx-arrow">↗</div>
+    <div class="wx-card">
+      <strong>检测到正在微信 / QQ 内打开</strong><br />
+      请点击右上角 <strong>⋯</strong>，选择<strong>「在浏览器中打开」</strong>即可直接高速下载安装包。
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const ua = navigator.userAgent || '';
+      const isInAppBrowser = /MicroMessenger|QQ\/|Weibo/i.test(ua);
+      const btnDl = document.getElementById('btn-download');
+      const wxTip = document.getElementById('wx-tip');
+      const qrModal = document.getElementById('qr-modal');
+      const qrImg = document.getElementById('qr-img');
+
+      btnDl.addEventListener('click', function (e) {
+        if (isInAppBrowser) {
+          e.preventDefault();
+          wxTip.classList.add('show');
+        }
+      });
+      wxTip.addEventListener('click', function () {
+        wxTip.classList.remove('show');
+      });
+
+      document.getElementById('btn-qr').addEventListener('click', function () {
+        const pageUrl = encodeURIComponent(window.location.href.split('#')[0]);
+        qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=8&data=' + pageUrl;
+        qrModal.classList.add('show');
+      });
+      document.getElementById('qr-close').addEventListener('click', function () {
+        qrModal.classList.remove('show');
+      });
+      qrModal.addEventListener('click', function (e) {
+        if (e.target === qrModal) qrModal.classList.remove('show');
+      });
+
+      // 自动同步线上最新版本信息（每次发新版无需改网页）
+      fetch('/hz/api/v1/app/version', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data || !data.version) return;
+          document.getElementById('meta-ver').textContent = 'v' + data.version;
+          document.getElementById('log-ver-badge').textContent = 'v' + data.version;
+          if (data.url) {
+            btnDl.href = data.url;
+          }
+          if (data.notes) {
+            document.getElementById('log-notes').textContent = data.notes;
+          }
+          if (data.sha256) {
+            document.getElementById('log-sha').textContent = 'SHA-256: ' + data.sha256;
+          }
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>
