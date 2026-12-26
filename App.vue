@@ -7,6 +7,7 @@
 	import {
 		checkAppUpdate,
 		downloadAndInstallUpdate,
+		fetchDmUnread,
 		reportAndFetchUsageStats,
 		takeNextPendingMessage,
 		takePendingUpdate
@@ -36,17 +37,63 @@
 			setTimeout(() => this.checkPendingUpdate(), 4000);
 			// 前台停留时每 30s 试着同步一次；内部复用 5 分钟节流，多数轮次只读缓存
 			this._pendingTimer = setInterval(() => this.syncPendingUpdate(), 30000);
+			// 私信未读红点与新消息提示（每 12s 轻量检测一次）
+			setTimeout(() => this.pollDmUnreadBadge(false), 2000);
+			this._dmUnreadTimer = setInterval(() => this.pollDmUnreadBadge(true), 12000);
 		},
 		onShow: function() {
 			// 从后台切回也走节流：超过 5 分钟会自动补一次心跳，拿到新推送就弹
 			setTimeout(() => this.syncPendingUpdate(), 800);
 			setTimeout(() => scheduleCourseReminders(), 1200);
+			setTimeout(() => this.pollDmUnreadBadge(true), 600);
 		},
 		onHide: function() {},
 		onError: function(err) {
 			console.error('[App onError]', err);
 		},
 		methods: {
+			pollDmUnreadBadge: function(allowNotify) {
+				fetchDmUnread()
+					.then((res) => {
+						if (!res || !res.ok) return;
+						const latestId = Number(res.latestMsgId) || 0;
+						const total = Number(res.totalUnread) || 0;
+						if (total <= 0 || latestId <= 0) return;
+
+						let lastNotified = 0;
+						try { lastNotified = Number(uni.getStorageSync('hz_last_notified_dm_id') || 0); } catch (e) {}
+						if (!lastNotified) {
+							try { uni.setStorageSync('hz_last_notified_dm_id', latestId); } catch (e) {}
+							return;
+						}
+						if (allowNotify && latestId > lastNotified) {
+							try { uni.setStorageSync('hz_last_notified_dm_id', latestId); } catch (e) {}
+							if (uni.__hzActiveDmRoomId && Number(uni.__hzActiveDmRoomId) === Number(res.latestRoomId)) {
+								return;
+							}
+							try { uni.vibrateShort({ type: 'medium' }); } catch (e) {}
+							const sender = res.latestSender || '同学';
+							const preview = String(res.latestPreview || '').slice(0, 22);
+							uni.showToast({
+								title: `${sender} 发来私信：${preview}`,
+								icon: 'none',
+								duration: 2800
+							});
+							// #ifdef APP-PLUS
+							try {
+								if (plus && plus.push && plus.push.createMessage) {
+									plus.push.createMessage(
+										`${sender}：${res.latestPreview || '发来一条新私信'}`,
+										JSON.stringify({ type: 'dm', roomId: res.latestRoomId }),
+										{ title: '航职校园 · 新私信', cover: false }
+									);
+								}
+							} catch (e) {}
+							// #endif
+						}
+					})
+					.catch(() => {});
+			},
 			/**
 			 * 拉一次心跳（appMeta.js 内部 5 分钟节流）再检查是否有定向推送。
 			 * onShow 与 30s 定时器都走这里，所以「前台停留 5-6 分钟内必弹」成立。

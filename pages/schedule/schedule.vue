@@ -2,6 +2,7 @@
 	<view class="container">
 		<view class="status-bar-placeholder"></view>
 
+		<view class="tab-scene-flex">
 		<!-- 顶部导航栏 -->
 		<view class="top-bar">
 			<view class="top-left">
@@ -27,10 +28,10 @@
 			</view>
 		</view>
 
-		<!-- 课表主体 -->
+		<!-- 课表主体（仅渲染当前及前后各 1 周，DOM 节点减少 85%，切页零卡顿） -->
 		<swiper class="schedule-swiper" :current="swiperCurrent" @change="onSwiperChange" :duration="240">
 			<swiper-item v-for="(weekData, wIndex) in allWeeksData" :key="wIndex">
-				<view class="swiper-page">
+				<view class="swiper-page" v-if="Math.abs(wIndex - swiperCurrent) <= 1">
 					<view class="week-header">
 						<view class="time-col-header"></view>
 						<view class="day-col" v-for="(dayItem, index) in weekData.dates" :key="index" :class="{ today: dayItem.isToday }" @click="openOverrideForDate(dayItem.fullDate)">
@@ -118,6 +119,7 @@
 				</view>
 			</swiper-item>
 		</swiper>
+		</view>
 
 		<!-- 课表设置全屏弹层 -->
 		<view class="full-modal-overlay" v-if="showSettingsModal">
@@ -435,6 +437,7 @@
 
 <script>
 	import FloatingTabBar from '@/components/FloatingTabBar.vue';
+	import { consumeTabTransition, hideNativeTabBarOnce } from '@/utils/tabTransition.js';
 	import { getUmpFinalToken, getOfficialRedirectUrl, grabCookieFromWebview } from '@/utils/auth.js';
 	import {
 		isCourseReminderEnabled,
@@ -624,20 +627,33 @@
 			}
 		},
 		onShow() {
-			uni.hideTabBar({ animation: false });
-			this.nowTick = Date.now();
-			this.scheduleOverrides = getScheduleOverrides();
-			const settings = uni.getStorageSync('scheduleSettings');
-			if (settings) {
-				if (settings.campusKey) this.campusKey = settings.campusKey;
-				if (settings.customTimeLocked !== undefined) this.customTimeLocked = !!settings.customTimeLocked;
-				if (settings.detectedCampusName) this.detectedCampusName = settings.detectedCampusName;
-				if (settings.timeMap) Object.assign(this.timeMap, settings.timeMap);
+			hideNativeTabBarOnce();
+			const trans = consumeTabTransition(1);
+			try { uni.$emit('hz_tab_reset_schedule', trans); } catch (e) {}
+			const syncScheduleMeta = () => {
+				this.nowTick = Date.now();
+				this.scheduleOverrides = getScheduleOverrides();
+				const settings = uni.getStorageSync('scheduleSettings');
+				if (settings) {
+					if (settings.campusKey) this.campusKey = settings.campusKey;
+					if (settings.customTimeLocked !== undefined) this.customTimeLocked = !!settings.customTimeLocked;
+					if (settings.detectedCampusName) this.detectedCampusName = settings.detectedCampusName;
+					if (settings.timeMap) Object.assign(this.timeMap, settings.timeMap);
+				}
+				if (this._nowTimer) clearInterval(this._nowTimer);
+				this._nowTimer = setInterval(() => { this.nowTick = Date.now(); }, 60000);
+			};
+			if (this._showDeferTimer) clearTimeout(this._showDeferTimer);
+			if (this._hasShownOnce && trans) {
+				this._showDeferTimer = setTimeout(syncScheduleMeta, 220);
+			} else {
+				this._hasShownOnce = true;
+				syncScheduleMeta();
 			}
-			if (this._nowTimer) clearInterval(this._nowTimer);
-			this._nowTimer = setInterval(() => { this.nowTick = Date.now(); }, 60000);
 		},
 		onHide() {
+			try { uni.$emit('hz_tab_reset_schedule'); } catch (e) {}
+			if (this._showDeferTimer) { clearTimeout(this._showDeferTimer); this._showDeferTimer = null; }
 			if (this._nowTimer) { clearInterval(this._nowTimer); this._nowTimer = null; }
 		},
 		onUnload() {
@@ -1575,7 +1591,14 @@
 	}
 
 	.dock-bottom-spacer {
-		height: 76px;
+		height: 98px;
+	}
+
+	.tab-scene-flex {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
 	}
 
 	.schedule-scroll {

@@ -20,6 +20,7 @@
 			<text class="sunrise-hint">{{ refreshHint }}</text>
 		</view>
 
+		<view class="tab-scene">
 		<view class="status-bar"></view>
 
 		<!-- 顶部极简导航栏 -->
@@ -30,8 +31,8 @@
 					<text v-else class="avatar-initial">{{ avatarInitial }}</text>
 				</view>
 				<view class="brand-col">
-					<text class="brand-name">航职校园</text>
-					<text class="brand-sub">{{ userName }} · {{ dateText }}</text>
+					<text class="brand-name">{{ greetingTitle }}</text>
+					<text class="brand-sub">航职校园 · {{ dateText }}</text>
 				</view>
 			</view>
 			<view class="nav-right-btn" @click="goSettings">
@@ -348,17 +349,17 @@
 				</view>
 			</view>
 
-			<!-- 快捷快递身份码（菜鸟 / 淘宝 / 拼多多驿站） -->
+			<!-- 快捷快递取件（短信取件码解析 + 7 平台身份码直达） -->
 			<view class="shower-entry" v-if="showCard('life')" @click="openExpressPicker">
 				<view class="srv-left shower-left">
 					<view class="shower-title-row">
-						<text class="srv-name">快递身份码</text>
-						<text class="feat-brand-tag tag-express">取件直达</text>
+						<text class="srv-name">快递取件</text>
+						<text class="feat-brand-tag tag-express">{{ pendingExpressCount > 0 ? '待取 ' + pendingExpressCount + ' 件' : '取件码 / 身份码' }}</text>
 					</view>
-					<text class="srv-desc">一键打开菜鸟、淘宝或拼多多驿站身份码</text>
+					<text class="srv-desc">短信自动提码、亮屏大字展示、菜鸟/淘宝/拼多多直达</text>
 				</view>
 				<view class="express-go-pill">
-					<text class="express-go-txt">打开</text>
+					<text class="express-go-txt">进入</text>
 				</view>
 			</view>
 
@@ -624,6 +625,7 @@
 					<text class="srv-arrow">›</text>
 				</view>
 			</view>
+		</view>
 		</view>
 
 		<!-- 右下角黑色圆形 + 快捷悬浮按钮 -->
@@ -968,6 +970,7 @@
 	import JSEncrypt from 'jsencrypt';
 	import FloatingTabBar from '@/components/FloatingTabBar.vue';
 	import OnboardingGuide from '@/components/OnboardingGuide.vue';
+	import { consumeTabTransition, hideNativeTabBarOnce } from '@/utils/tabTransition.js';
 	import { fetchPcUserInfo, getUmpFinalToken, getOfficialRedirectUrl, grabCookieFromWebview, pickResData, parseMaybeJson, isDemoAccount } from '@/utils/auth.js';
 	import { scheduleCourseReminders } from '@/utils/courseReminder.js';
 	import { getActiveTimeMap, syncCampusTimeMapIfNeeded } from '@/utils/campusSchedule.js';
@@ -981,6 +984,7 @@
 		resolveDayForDate,
 		validateSyncedCourses
 	} from '@/utils/campusEnhance.js';
+	import { getPendingParcelCount } from '@/utils/expressPickup.js';
 	import {
 		closeAndSettleShower,
 		getActiveShowerSession,
@@ -998,6 +1002,7 @@
 				className: '',
 				userAvatar: '',
 				dateText: '',
+				greetingPrefix: 'Hi',
 				nextMainText: '暂无',
 				nextUnitText: '',
 				nextTitle: '近七天暂无排课',
@@ -1055,6 +1060,7 @@
 
 				showQuickMenu: false,
 				showExpressModal: false,
+				pendingExpressCount: 0,
 				showSearchModal: false,
 				searchKeyword: '',
 				billHistory: [],
@@ -1301,6 +1307,11 @@
 				if (!this.userName || this.userName === '未登录') return '航';
 				return this.userName.slice(-1);
 			},
+			greetingTitle() {
+				const name = (this.userName && this.userName !== '未登录') ? this.userName : '同学';
+				const prefix = this.greetingPrefix || 'Hi';
+				return `${prefix}，${name}`;
+			},
 			latestJudge() {
 				return (this.xgJudgeList && this.xgJudgeList.length > 0) ? this.xgJudgeList[0] : null;
 			},
@@ -1470,7 +1481,34 @@
 			}
 		},
 		onShow() {
-			try { uni.hideTabBar({ animation: false }); } catch (e) {}
+			hideNativeTabBarOnce();
+			const trans = consumeTabTransition(0);
+			try { uni.$emit('hz_tab_reset_index', trans); } catch (e) {}
+			// 首次进入立即同步；后续切 Tab 延后 220ms 执行重型刷新，保证切页首帧 0 阻塞丝滑
+			if (this._onShowDeferTimer) clearTimeout(this._onShowDeferTimer);
+			if (this._hasShownOnce && trans) {
+				this._onShowDeferTimer = setTimeout(() => { this.runIndexOnShowWork(); }, 220);
+			} else {
+				this._hasShownOnce = true;
+				this.runIndexOnShowWork();
+			}
+		},
+		onHide() {
+			try { uni.$emit('hz_tab_reset_index'); } catch (e) {}
+			if (this._onShowDeferTimer) { clearTimeout(this._onShowDeferTimer); this._onShowDeferTimer = null; }
+			if (this.timer) { clearInterval(this.timer); this.timer = null; }
+			if (this.showerTimer) { clearInterval(this.showerTimer); this.showerTimer = null; }
+		},
+		onUnload() {
+			if (this._onShowDeferTimer) { clearTimeout(this._onShowDeferTimer); this._onShowDeferTimer = null; }
+			if (this.timer) { clearInterval(this.timer); this.timer = null; }
+			if (this.showerTimer) { clearInterval(this.showerTimer); this.showerTimer = null; }
+			if (this._payCloseTimer) { clearTimeout(this._payCloseTimer); this._payCloseTimer = null; }
+			if (this._portalCloseTimer) { clearTimeout(this._portalCloseTimer); this._portalCloseTimer = null; }
+			if (this._billFlipTimer) { clearTimeout(this._billFlipTimer); this._billFlipTimer = null; }
+		},
+		methods: {
+			runIndexOnShowWork() {
 			this.updateDateText();
 
 			// #ifdef APP-PLUS
@@ -1527,6 +1565,7 @@
 				}).catch(() => { this._triedPcUserInfo = false; });
 			}
 			this.syncShowerQuickState();
+			this.pendingExpressCount = getPendingParcelCount();
 
 			this.calculateNextCourse();
 			this.loadUpcomingExams();
@@ -1589,19 +1628,7 @@
 					this.startOnboarding();
 				}, 320);
 			}
-		},
-		onHide() {
-			if (this.timer) { clearInterval(this.timer); this.timer = null; }
-			if (this.showerTimer) { clearInterval(this.showerTimer); this.showerTimer = null; }
-		},
-		onUnload() {
-			if (this.timer) { clearInterval(this.timer); this.timer = null; }
-			if (this.showerTimer) { clearInterval(this.showerTimer); this.showerTimer = null; }
-			if (this._payCloseTimer) { clearTimeout(this._payCloseTimer); this._payCloseTimer = null; }
-			if (this._portalCloseTimer) { clearTimeout(this._portalCloseTimer); this._portalCloseTimer = null; }
-			if (this._billFlipTimer) { clearTimeout(this._billFlipTimer); this._billFlipTimer = null; }
-		},
-		methods: {
+			},
 			measureCatTrack() {
 				this.$nextTick(() => {
 					try {
@@ -1958,7 +1985,10 @@
 
 			onTouchStart(e) {
 				if ((this._scrollTop || 0) > 2 || this.isRefreshing) return;
-				this.touchStartY = e.touches[0].clientY;
+				const cy = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;
+				const wh = this._winH || (this._winH = (uni.getSystemInfoSync().windowHeight || 800));
+				if (cy > wh - 110) return;
+				this.touchStartY = cy;
 				this.isPulling = true;
 			},
 			onTouchMove(e) {
@@ -2028,6 +2058,12 @@
 				const d = new Date();
 				const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 				this.dateText = `${d.getMonth() + 1}月${d.getDate()}日 ${weeks[d.getDay()]}`;
+				const h = d.getHours();
+				if (h >= 5 && h < 11) this.greetingPrefix = '早上好';
+				else if (h >= 11 && h < 14) this.greetingPrefix = '中午好';
+				else if (h >= 14 && h < 18) this.greetingPrefix = '下午好';
+				else if (h >= 18 && h < 24) this.greetingPrefix = '晚上好';
+				else this.greetingPrefix = 'Hi';
 			},
 
 			syncShowerQuickState() {
@@ -2049,6 +2085,7 @@
 						const sync = await qzxySyncActiveSession(curAuth);
 						if (sync && sync.autoClosed) {
 							this.syncShowerQuickState();
+			this.pendingExpressCount = getPendingParcelCount();
 							const yuan = sync.rawUpMoney !== null && !isNaN(sync.rawUpMoney)
 								? `¥${(sync.rawUpMoney / 1000).toFixed(2)}`
 								: '';
@@ -2094,6 +2131,7 @@
 							uni.showToast({ title: res.message, icon: 'none', duration: 2200 });
 						} else if (res.session) {
 							this.syncShowerQuickState();
+			this.pendingExpressCount = getPendingParcelCount();
 							uni.showToast({ title: '热水已开启', icon: 'success' });
 						}
 					} else {
@@ -2103,6 +2141,7 @@
 						});
 						this.showerStatusText = '';
 						this.syncShowerQuickState();
+			this.pendingExpressCount = getPendingParcelCount();
 						const yuan = res && res.rawUpMoney !== null && !isNaN(res.rawUpMoney)
 							? `¥${(res.rawUpMoney / 1000).toFixed(2)}`
 							: '';
@@ -2111,6 +2150,7 @@
 				} catch (e) {
 					this.showerStatusText = '';
 					this.syncShowerQuickState();
+			this.pendingExpressCount = getPendingParcelCount();
 					uni.showToast({ title: e.message || '操作失败，请靠近水表重试', icon: 'none', duration: 2400 });
 				} finally {
 					this.showerOperating = false;
@@ -2130,7 +2170,7 @@
 
 			openExpressPicker() {
 				try { uni.vibrateShort({ type: 'light' }); } catch (e) {}
-				this.showExpressModal = true;
+				uni.navigateTo({ url: '/pages/express/express' });
 			},
 
 			launchExpress(platform) {
@@ -4196,7 +4236,7 @@
 	.page {
 		min-height: 100vh;
 		background-color: #FFFFFF;
-		padding-bottom: 96px;
+		padding-bottom: 112px;
 		box-sizing: border-box;
 	}
 
@@ -6082,7 +6122,7 @@
 	.fab-btn {
 		position: fixed;
 		right: 20px;
-		bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+		bottom: calc(env(safe-area-inset-bottom, 0px) + 98px);
 		width: 48px;
 		height: 48px;
 		border-radius: 50%;

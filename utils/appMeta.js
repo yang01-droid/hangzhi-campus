@@ -725,10 +725,11 @@ export function fetchChatMessages(options) {
 	});
 }
 
-/** 发一条公开聊天（1~300 字） */
-export function sendChatMessage(content) {
+/** 发一条公开聊天（支持文字与图片） */
+export function sendChatMessage(content, imageUrl = '') {
 	const text = String(content === undefined || content === null ? '' : content).trim();
-	if (!text) return Promise.reject(new Error('内容不能为空'));
+	const img = String(imageUrl || '').trim();
+	if (!text && !img) return Promise.reject(new Error('内容和图片不能同时为空'));
 	if (text.length > 300) return Promise.reject(new Error('内容不能超过 300 字'));
 	const base = getBaseUrl();
 	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
@@ -750,7 +751,8 @@ export function sendChatMessage(content) {
 				stuId: stuId,
 				userName: userName,
 				className: className,
-				content: text
+				content: text,
+				imageUrl: img
 			},
 			timeout: 12000,
 			success: (res) => {
@@ -892,4 +894,261 @@ export function adminAddAdmin(stuId, note, adminToken) {
 /** 移除管理员 */
 export function adminRemoveAdmin(stuId, adminToken) {
 	return adminRequest('/api/v1/admin/admins/remove', 'POST', { stuId }, adminToken);
+}
+
+/* ---------------- 校园发帖广场 + 强制 20280001 三人群私信 ---------------- */
+
+function getSelfIdentity() {
+	let stuId = '';
+	let userName = '';
+	let className = '';
+	try {
+		stuId = String(uni.getStorageSync('stuId') || '').trim();
+		userName = String(uni.getStorageSync('userName') || '').trim();
+		className = String(uni.getStorageSync('className') || '').trim();
+	} catch (e) {}
+	return {
+		deviceId: getOrCreateAnonDeviceId(),
+		stuId,
+		userName,
+		className
+	};
+}
+
+function communityRequest(path, method = 'GET', data = null, withAdminHeader = false) {
+	const base = getBaseUrl();
+	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
+	const headers = { 'Content-Type': 'application/json' };
+	if (withAdminHeader) {
+		const ah = getAdminSessionHeader();
+		if (ah) Object.assign(headers, ah);
+	}
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: `${base}${path}`,
+			method,
+			header: headers,
+			data: method === 'GET' ? undefined : (data || {}),
+			timeout: 12000,
+			success: (res) => {
+				const body = parseJsonBody(res && res.data);
+				if (res.statusCode === 200 && body && body.ok) {
+					resolve(body);
+					return;
+				}
+				reject(new Error((body && body.message) || `请求失败 (${res.statusCode})`));
+			},
+			fail: () => reject(new Error('网络异常，请检查网络'))
+		});
+	});
+}
+
+export function fetchPosts(options) {
+	const o = options || {};
+	const me = getSelfIdentity();
+	const q = ['limit=' + (o.limit || 20)];
+	if (o.tag && o.tag !== '全部') q.push('tag=' + encodeURIComponent(o.tag));
+	if (o.before) q.push('before=' + Number(o.before));
+	q.push('deviceId=' + encodeURIComponent(me.deviceId));
+	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
+	return communityRequest(`/api/v1/app/chat/posts/list?${q.join('&')}`, 'GET');
+}
+
+export function createPost({ tag = '日常', title = '', content = '', images = [] }) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/create', 'POST', {
+		...me,
+		tag,
+		title: String(title || '').trim(),
+		content: String(content || '').trim(),
+		images: Array.isArray(images) ? images.slice(0, 4) : []
+	});
+}
+
+export function uploadPostImage(filePath) {
+	const base = getBaseUrl();
+	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
+	const me = getSelfIdentity();
+	return new Promise((resolve, reject) => {
+		uni.uploadFile({
+			url: `${base}/api/v1/app/chat/posts/upload`,
+			filePath,
+			name: 'file',
+			header: {
+				'X-Stu-Id': me.stuId || '',
+				'X-Device-Id': me.deviceId || ''
+			},
+			timeout: 25000,
+			success: (res) => {
+				const body = parseJsonBody(res && res.data);
+				if (res.statusCode === 200 && body && body.ok && body.url) {
+					resolve(body);
+					return;
+				}
+				reject(new Error((body && body.message) || `图片上传失败 (${res.statusCode})`));
+			},
+			fail: () => reject(new Error('网络异常，图片上传失败'))
+		});
+	});
+}
+
+export function togglePostLike(postId) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/like', 'POST', {
+		postId: Number(postId),
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	});
+}
+
+export function fetchPostComments(postId, limit = 60) {
+	const me = getSelfIdentity();
+	const q = [
+		'postId=' + Number(postId),
+		'limit=' + Number(limit),
+		'deviceId=' + encodeURIComponent(me.deviceId)
+	];
+	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
+	return communityRequest(`/api/v1/app/chat/posts/comments?${q.join('&')}`, 'GET');
+}
+
+export function createPostComment(postId, content, replyTo = null) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/comment', 'POST', {
+		...me,
+		postId: Number(postId),
+		content: String(content || '').trim(),
+		replyToId: replyTo && replyTo.id ? Number(replyTo.id) : 0,
+		replyToStuId: replyTo && replyTo.stuId ? String(replyTo.stuId) : '',
+		replyToName: replyTo && replyTo.name ? String(replyTo.name) : ''
+	});
+}
+
+export function removePost(id, asAdmin = false) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/remove', 'POST', {
+		id: Number(id),
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	}, asAdmin);
+}
+
+export function removePostComment(id, asAdmin = false) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/comment/remove', 'POST', {
+		id: Number(id),
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	}, asAdmin);
+}
+
+export function searchDmUsers(q = '') {
+	const me = getSelfIdentity();
+	const qs = ['q=' + encodeURIComponent(String(q || '').trim())];
+	if (me.stuId) qs.push('stuId=' + encodeURIComponent(me.stuId));
+	return communityRequest(`/api/v1/app/chat/dm/users?${qs.join('&')}`, 'GET');
+}
+
+export function fetchDmRooms() {
+	const me = getSelfIdentity();
+	return communityRequest(`/api/v1/app/chat/dm/rooms?stuId=${encodeURIComponent(me.stuId)}&deviceId=${encodeURIComponent(me.deviceId)}`, 'GET');
+}
+
+export function openDmRoom({ targetStuId, targetName = '' }) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/dm/open', 'POST', {
+		deviceId: me.deviceId,
+		stuId: me.stuId,
+		userName: me.userName,
+		targetStuId: String(targetStuId || '').trim(),
+		targetName: String(targetName || '').trim()
+	});
+}
+
+export function fetchDmMessages({ roomId, since = 0, before = 0, limit = 40 }) {
+	const me = getSelfIdentity();
+	const q = [
+		'roomId=' + Number(roomId),
+		'stuId=' + encodeURIComponent(me.stuId),
+		'deviceId=' + encodeURIComponent(me.deviceId),
+		'limit=' + Number(limit)
+	];
+	if (since) q.push('since=' + Number(since));
+	if (before) q.push('before=' + Number(before));
+	return communityRequest(`/api/v1/app/chat/dm/messages?${q.join('&')}`, 'GET');
+}
+
+export function sendDmMessage(roomId, content, imageUrl = '') {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/dm/send', 'POST', {
+		...me,
+		roomId: Number(roomId),
+		content: String(content || '').trim(),
+		imageUrl: String(imageUrl || '').trim()
+	});
+}
+
+export function markDmRead(roomId, lastReadId = 0) {
+	const me = getSelfIdentity();
+	if (!me.stuId) return Promise.resolve({ ok: true });
+	return communityRequest('/api/v1/app/chat/dm/read', 'POST', {
+		roomId: Number(roomId),
+		stuId: me.stuId,
+		lastReadId: Number(lastReadId) || 0
+	});
+}
+
+let _cachedDmUnread = 0;
+
+export function getCachedDmUnread() {
+	return _cachedDmUnread;
+}
+
+export function setCachedDmUnread(count) {
+	const next = Math.max(0, Number(count) || 0);
+	_cachedDmUnread = next;
+	try { uni.$emit('hz_dm_unread', next); } catch (e) {}
+}
+
+export function fetchDmUnread() {
+	const me = getSelfIdentity();
+	if (!me.stuId) {
+		setCachedDmUnread(0);
+		return Promise.resolve({ ok: true, totalUnread: 0, latestMsgId: 0, latestRoomId: 0, latestSender: '', latestPreview: '' });
+	}
+	return communityRequest(`/api/v1/app/chat/dm/unread?stuId=${encodeURIComponent(me.stuId)}&deviceId=${encodeURIComponent(me.deviceId)}`, 'GET').then((res) => {
+		setCachedDmUnread(res && res.totalUnread ? res.totalUnread : 0);
+		return res;
+	});
+}
+
+export function reportCommunityContent({ targetType, targetId = 0, targetStuId = '', targetPreview = '', reason = '', detail = '' }) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/report', 'POST', {
+		targetType,
+		targetId: Number(targetId) || 0,
+		targetStuId: String(targetStuId || ''),
+		targetPreview: String(targetPreview || '').slice(0, 240),
+		reason: String(reason || '').trim(),
+		detail: String(detail || '').trim(),
+		deviceId: me.deviceId,
+		stuId: me.stuId,
+		userName: me.userName
+	});
+}
+
+export function fetchBlockedUsers() {
+	const me = getSelfIdentity();
+	if (!me.stuId) return Promise.resolve({ ok: true, blocks: [] });
+	return communityRequest(`/api/v1/app/chat/blocks?stuId=${encodeURIComponent(me.stuId)}`, 'GET');
+}
+
+export function toggleBlockUser({ targetStuId, targetName = '', action = 'block' }) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/block', 'POST', {
+		stuId: me.stuId,
+		targetStuId: String(targetStuId || '').trim(),
+		targetName: String(targetName || '').trim(),
+		action
+	});
 }

@@ -24,6 +24,7 @@
 		</view>
 
 		<!-- 视差头图（支持下拉放大回弹 + 上滑慢速视差） -->
+		<view class="tab-scene">
 		<view
 			class="hero-stage"
 			:class="{ 'is-springing': !isPulling }"
@@ -54,32 +55,8 @@
 
 		<!-- 纯净无图标独立圆角列表卡片 -->
 		<view class="list-container">
-			<!-- 毕业离校倒计时（根据学号自动推算，点击可自定义日期） -->
-			<picker mode="date" :value="graduationDate" start="2025-01-01" end="2035-12-31" @change="onGradDateChange">
-				<view class="grad-band">
-					<view class="grad-top">
-						<view class="grad-left">
-							<text class="grad-title">毕业离校倒计时</text>
-							<text class="grad-sub">{{ graduationDateDisplay }} · 点击自定义</text>
-						</view>
-						<view class="grad-days-wrap" v-if="gradRemainingMs > 0">
-							<text class="grad-days-num">{{ gradDaysInt }}</text>
-							<text class="grad-days-frac">.{{ gradDaysFrac }}</text>
-							<text class="grad-days-unit">天</text>
-						</view>
-						<text class="grad-done-text" v-else>毕业快乐</text>
-					</view>
-					<view class="grad-bar-row">
-						<view class="grad-track">
-							<view class="grad-fill" :style="{ width: gradBarWidth + '%' }">
-								<view class="grad-shimmer"></view>
-								<view class="grad-tip-dot"></view>
-							</view>
-						</view>
-						<text class="grad-pct">{{ gradProgressPct }}%</text>
-					</view>
-				</view>
-			</picker>
+			<!-- 毕业离校倒计时（独立子组件隔离 100ms 刷新，零整页重绘） -->
+			<GradCountdown :active="isPageVisible" />
 
 			<view class="item-card" @click="navToPersonalProfile">
 				<view class="item-text">
@@ -165,6 +142,7 @@
 				<text class="colophon-text">航职校园 {{ appVersion }}</text>
 			</view>
 		</view>
+		</view>
 
 		<FloatingTabBar current="profile" />
 	</view>
@@ -172,10 +150,12 @@
 
 <script>
 	import FloatingTabBar from '@/components/FloatingTabBar.vue';
+	import GradCountdown from '@/components/GradCountdown.vue';
+	import { consumeTabTransition, hideNativeTabBarOnce } from '@/utils/tabTransition.js';
 	import { checkAppUpdate, getCachedUpdateInfo, getCachedUsageStats } from '@/utils/appMeta.js';
 
 	export default {
-		components: { FloatingTabBar },
+		components: { FloatingTabBar, GradCountdown },
 		data() {
 			return {
 				userName: '点击登录',
@@ -187,47 +167,20 @@
 				appVersion: '1.0.1',
 				bgMedia: '',
 				userAvatar: '',
-				graduationDate: '2027-06-30',
-				enrollDate: '2024-09-01',
-				gradNowTick: Date.now(),
-				gradBarWidth: 0,
-				_gradTimer: null,
 				hasAppUpdate: false,
 				totalUsersCount: null,
 
 				scrollTop: 0,
 				touchStartY: 0,
 				isPulling: false,
-				pullY: 0
+				pullY: 0,
+				isPageVisible: true
 			};
 		},
 		computed: {
 			avatarInitial() {
 				if (!this.isLogin || !this.userName) return '航';
 				return this.userName.slice(-1);
-			},
-			graduationDateDisplay() {
-				return (this.graduationDate || '2027-06-30').replace(/-/g, '.');
-			},
-			gradRemainingMs() {
-				const target = new Date((this.graduationDate || '2027-06-30').replace(/-/g, '/')).getTime();
-				return Math.max(0, target - this.gradNowTick);
-			},
-			gradDaysInt() {
-				return String(Math.floor(this.gradRemainingMs / 86400000));
-			},
-			/** 天的小数部分，6 位：0.000001 天 = 86.4ms，末位对应"秒后一位" */
-			gradDaysFrac() {
-				const s = (this.gradRemainingMs / 86400000).toFixed(6);
-				return s.split('.')[1] || '000000';
-			},
-			gradProgressPct() {
-				const start = new Date((this.enrollDate || '2024-09-01').replace(/-/g, '/')).getTime();
-				const end = new Date((this.graduationDate || '2027-06-30').replace(/-/g, '/')).getTime();
-				const now = this.gradNowTick;
-				if (end <= start) return '100.0';
-				const pct = Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
-				return pct.toFixed(1);
 			},
 			collapseProgress() {
 				return Math.min(1, Math.max(0, this.scrollTop / 108));
@@ -276,35 +229,50 @@
 			this.scrollTop = e.scrollTop || 0;
 		},
 		onShow() {
-			uni.hideTabBar({ animation: false });
-			this.checkLoginStatus();
-			this.calculateCache();
-			this.bgMedia = uni.getStorageSync('profileBgMedia') || '';
-			this.userAvatar = uni.getStorageSync('userAvatar') || '';
-			this.dormRoom = uni.getStorageSync('myDormRoom') || '';
-			const courses = uni.getStorageSync('myCourses');
-			this.courseCount = Array.isArray(courses) ? courses.length : 0;
-			this.initGraduationDate();
-			this.startGradTicker();
-			this.syncAppMetaBadges();
-			// #ifdef APP-PLUS
-			if (plus.runtime && plus.runtime.getProperty) {
-				plus.runtime.getProperty(plus.runtime.appid, (wgtinfo) => {
-					if (wgtinfo && wgtinfo.version) this.appVersion = wgtinfo.version;
-				});
+			hideNativeTabBarOnce();
+			this.isPageVisible = true;
+			const trans = consumeTabTransition(3);
+			try { uni.$emit('hz_tab_reset_profile', trans); } catch (e) {}
+			const syncProfileWork = () => {
+				this.checkLoginStatus();
+				this.calculateCache();
+				this.bgMedia = uni.getStorageSync('profileBgMedia') || '';
+				this.userAvatar = uni.getStorageSync('userAvatar') || '';
+				this.dormRoom = uni.getStorageSync('myDormRoom') || '';
+				const courses = uni.getStorageSync('myCourses');
+				this.courseCount = Array.isArray(courses) ? courses.length : 0;
+				this.syncAppMetaBadges();
+				// #ifdef APP-PLUS
+				if (plus.runtime && plus.runtime.getProperty) {
+					plus.runtime.getProperty(plus.runtime.appid, (wgtinfo) => {
+						if (wgtinfo && wgtinfo.version) this.appVersion = wgtinfo.version;
+					});
+				}
+				// #endif
+			};
+			if (this._showDeferTimer) clearTimeout(this._showDeferTimer);
+			if (this._hasShownOnce && trans) {
+				this._showDeferTimer = setTimeout(syncProfileWork, 190);
+			} else {
+				this._hasShownOnce = true;
+				syncProfileWork();
 			}
-			// #endif
 		},
 		onHide() {
-			this.stopGradTicker();
+			this.isPageVisible = false;
+			try { uni.$emit('hz_tab_reset_profile'); } catch (e) {}
+			if (this._showDeferTimer) { clearTimeout(this._showDeferTimer); this._showDeferTimer = null; }
 		},
 		onUnload() {
-			this.stopGradTicker();
+			this.isPageVisible = false;
 		},
 		methods: {
 			onTouchStart(e) {
 				if (this.scrollTop > 2) return;
-				this.touchStartY = e.touches[0].clientY;
+				const cy = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;
+				const wh = this._winH || (this._winH = (uni.getSystemInfoSync().windowHeight || 800));
+				if (cy > wh - 110) return;
+				this.touchStartY = cy;
 				this.isPulling = true;
 			},
 			onTouchMove(e) {
@@ -336,7 +304,7 @@
 			},
 
 			openChatBoard() {
-				uni.navigateTo({ url: '/pages/chat/chat' });
+				uni.switchTab({ url: '/pages/chat/chat' });
 			},
 
 			navToAbout() {
@@ -353,42 +321,6 @@
 				checkAppUpdate(false).then((info) => {
 					if (info) this.hasAppUpdate = !!info.hasUpdate;
 				}).catch(() => {});
-			},
-
-			initGraduationDate() {
-				const stuId = String(uni.getStorageSync('stuId') || '').trim();
-				const yearMatch = stuId.match(/^(20\d{2})/);
-				const enrollYear = yearMatch ? parseInt(yearMatch[1], 10) : 2024;
-				this.enrollDate = `${enrollYear}-09-01`;
-				const savedGrad = uni.getStorageSync('graduationDate');
-				this.graduationDate = savedGrad || `${enrollYear + 3}-06-30`;
-			},
-
-			onGradDateChange(e) {
-				const val = e && e.detail && e.detail.value;
-				if (!val) return;
-				this.graduationDate = val;
-				uni.setStorageSync('graduationDate', val);
-				this.gradNowTick = Date.now();
-				this.gradBarWidth = Number(this.gradProgressPct) || 0;
-				uni.showToast({ title: '已更新毕业日期', icon: 'none' });
-			},
-
-			startGradTicker() {
-				this.stopGradTicker();
-				this.gradNowTick = Date.now();
-				this.gradBarWidth = Number(this.gradProgressPct) || 0;
-				this._gradTimer = setInterval(() => {
-					this.gradNowTick = Date.now();
-					this.gradBarWidth = Number(this.gradProgressPct) || 0;
-				}, 100);
-			},
-
-			stopGradTicker() {
-				if (this._gradTimer) {
-					clearInterval(this._gradTimer);
-					this._gradTimer = null;
-				}
 			},
 
 			changeBgMedia() {
@@ -532,7 +464,7 @@
 	.page {
 		min-height: 120vh;
 		background-color: #FFFFFF;
-		padding-bottom: 92px;
+		padding-bottom: 112px;
 		box-sizing: border-box;
 	}
 

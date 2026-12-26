@@ -88,6 +88,17 @@
 			}
 		},
 		{
+			"path": "pages/express/express",
+			"style": {
+				"navigationBarTitleText": "快递取件",
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black",
+				"app-plus": {
+					"bounce": "none"
+				}
+			}
+		},
+		{
 			"path": "pages/signin/signin",
 			"style": {
 				"navigationBarTitleText": "智慧职教",
@@ -235,6 +246,12 @@
 				"text": "课表",
 				"iconPath": "static/tabs/tab-calendar.png",
 				"selectedIconPath": "static/tabs/tab-calendar-active.png"
+			},
+			{
+				"pagePath": "pages/chat/chat",
+				"text": "社区",
+				"iconPath": "static/tabs/tab-chat.png",
+				"selectedIconPath": "static/tabs/tab-chat-active.png"
 			},
 			{
 				"pagePath": "pages/profile/profile",
