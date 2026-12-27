@@ -85,7 +85,7 @@
 			<view class="item-card" @click="replayGuide">
 				<view class="item-text">
 					<text class="item-title">使用指南</text>
-					<text class="item-desc">重温首页、水电缴费、洗澡与签到快捷操作</text>
+					<text class="item-desc">重温首页、社区私信与登录设备管理新手教程</text>
 				</view>
 				<text class="item-arrow">›</text>
 			</view>
@@ -295,6 +295,7 @@
 			},
 
 			replayGuide() {
+				// 重播首页新手教程（已更新：课表/水电/洗澡/学习平台/社区/登录设备管理）
 				uni.setStorageSync('replayOnboarding', true);
 				uni.switchTab({ url: '/pages/index/index' });
 			},
@@ -363,10 +364,12 @@
 								this.userAvatar = saveRes.savedFilePath;
 								uni.setStorageSync('userAvatar', saveRes.savedFilePath);
 								uni.showToast({ title: '头像已更新', icon: 'success' });
+								import('@/utils/appMeta.js').then((m) => m.syncUserAvatar(saveRes.savedFilePath)).catch(() => {});
 							},
 							fail: () => {
 								this.userAvatar = tempPath;
 								uni.setStorageSync('userAvatar', tempPath);
+								import('@/utils/appMeta.js').then((m) => m.syncUserAvatar(tempPath)).catch(() => {});
 							}
 						});
 					}

@@ -91,9 +91,17 @@
 					<text class="info-k">更新机制</text>
 					<text class="info-v">WGT 热更新 / APK 整包</text>
 				</view>
-				<view class="info-row" :class="{ 'no-border': !stats.isAdmin }">
+				<view class="info-row">
 					<text class="info-k">隐私说明</text>
-					<text class="info-v">人数仅按匿名设备 ID 去重</text>
+					<text class="info-v">人数按匿名设备 ID 去重</text>
+				</view>
+				<view class="info-row" @click="openDoc('terms')">
+					<text class="info-k">用户协议</text>
+					<text class="info-v">查看 ›</text>
+				</view>
+				<view class="info-row" :class="{ 'no-border': !stats.isAdmin }" @click="openDoc('privacy')">
+					<text class="info-k">隐私政策</text>
+					<text class="info-v">查看 ›</text>
 				</view>
 				<view class="info-row no-border" v-if="stats.isAdmin" @click="openAdminPanel">
 					<text class="info-k">管理员控制台</text>
@@ -147,6 +155,9 @@
 			},
 			openAdminPanel() {
 				uni.navigateTo({ url: '/pages/admin/admin' });
+			},
+			openDoc(type) {
+				uni.navigateTo({ url: '/pages/docs/docs?type=' + (type || 'terms') });
 			},
 			onVersionTap() {
 				this._verTapCount += 1;

@@ -1,5 +1,6 @@
 <script>
 	import { restoreNativeCookies } from '@/utils/auth.js';
+	import { hideNativeTabBarOnce } from '@/utils/tabTransition.js';
 	import { scheduleCourseReminders } from '@/utils/courseReminder.js';
 	// #ifdef APP-PLUS
 	import { pingHzWidget } from '@/uni_modules/hz-widget';
@@ -15,6 +16,7 @@
 
 	export default {
 		onLaunch: function() {
+			hideNativeTabBarOnce();
 			restoreNativeCookies();
 			// #ifdef APP-PLUS
 			try { pingHzWidget(); } catch (e) {}
@@ -127,16 +129,56 @@
 							this._pushingUpdate = false;
 							return;
 						}
-						uni.showLoading({ title: '准备下载', mask: true });
-						downloadAndInstallUpdate(pending, (pct) => {
-							uni.showLoading({ title: '下载中 ' + pct + '%', mask: true });
+						let waitingBox = null;
+						const openProgressBox = (text) => {
+							// #ifdef APP-PLUS
+							try {
+								if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.showWaiting) {
+									waitingBox = plus.nativeUI.showWaiting(text, { back: 'none', modal: true });
+									return;
+								}
+							} catch (e) {}
+							// #endif
+							uni.showLoading({ title: text, mask: true });
+						};
+						const updateProgressBox = (text) => {
+							// #ifdef APP-PLUS
+							if (waitingBox && typeof waitingBox.setTitle === 'function') {
+								try {
+									waitingBox.setTitle(text);
+									return;
+								} catch (e) {}
+							}
+							// #endif
+							uni.showLoading({ title: text, mask: true });
+						};
+						const closeProgressBox = () => {
+							// #ifdef APP-PLUS
+							if (waitingBox) {
+								try { waitingBox.close(); } catch (e) {}
+								waitingBox = null;
+								return;
+							}
+							// #endif
+							try { uni.hideLoading(); } catch (e) {}
+						};
+
+						let lastShownText = '准备下载...';
+						openProgressBox(lastShownText);
+						downloadAndInstallUpdate(pending, (pct, phase) => {
+							const nextText = phase === 'installing'
+								? '正在校验并安装...'
+								: ('下载中 ' + pct + '%');
+							if (nextText === lastShownText) return;
+							lastShownText = nextText;
+							updateProgressBox(nextText);
 						})
 							.then(() => {
-								uni.hideLoading();
+								closeProgressBox();
 								this._pushingUpdate = false;
 							})
 							.catch((err) => {
-								uni.hideLoading();
+								closeProgressBox();
 								this._pushingUpdate = false;
 								uni.showToast({ title: (err && err.message) || '更新失败', icon: 'none' });
 							});

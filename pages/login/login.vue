@@ -117,18 +117,25 @@
 		>
 			{{ loginMode === 'account' ? '安全登录' : '验证并登录' }}
 		</button>
+
+		<LaunchReveal v-if="showLaunchReveal" @done="showLaunchReveal = false" />
 	</view>
 </template>
 
 <script>
 	import JSEncrypt from 'jsencrypt';
+	import LaunchReveal from '@/components/LaunchReveal.vue';
+	import { consumeColdLaunchReveal } from '@/utils/tabTransition.js';
 	import { isLoggedIn, fetchPcUserInfo, getPcUmpToken, getUmpFinalToken, parseMaybeJson, clearAuthStorage, normalizeStuId } from '@/utils/auth.js';
+	import { ensureUserSession } from '@/utils/appMeta.js';
 	import { DEMO_STU_ID, DEMO_PASSWORD, seedDemoAccount } from '@/utils/demoData.js';
 	const PC_CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 	export default {
+		components: { LaunchReveal },
 		data() {
 			return {
+				showLaunchReveal: !isLoggedIn() && consumeColdLaunchReveal(),
 				loginMode: 'account',
 				stuId: '',
 				password: '',
@@ -157,7 +164,7 @@
 		},
 		onReady() {
 			// #ifdef APP-PLUS
-			if (!this.isCheckingAuth) {
+			if (!this.isCheckingAuth && !this.showLaunchReveal) {
 				try { plus.navigator.closeSplashscreen(); } catch (e) {}
 			}
 			// #endif
@@ -276,6 +283,7 @@
 						}
 						if (finalUmpToken) uni.setStorageSync('umpToken', finalUmpToken);
 						await this.fetchUserInfo();
+						try { await ensureUserSession(true); } catch (e) {}
 
 						uni.hideLoading();
 						uni.showToast({ title: '登录成功', icon: 'success' });
@@ -297,15 +305,8 @@
 			},
 
 			showPolicy(type) {
-				const isPrivacy = type === 'privacy';
-				uni.showModal({
-					title: isPrivacy ? '隐私权条款' : '用户协议',
-					content: isPrivacy
-						? '本应用仅在您主动登录时向学校统一身份认证系统提交学号与密码，密码经 RSA 加密后传输；本地仅保存密文和登录令牌，用于免密跳转教务、学工、第二课堂。头像与封面图片保存在本机，不上传服务器。退出登录会清除以上全部数据。'
-						: '本应用为重庆航天职院校园服务的第三方客户端，非学校官方发布。使用需通过您本人的统一身份认证账号登录，账号安全由使用者自行负责。',
-					showCancel: false,
-					confirmText: '知道了'
-				});
+				// 完整《用户协议》/《隐私政策》在新页面展示（旧版弹窗文案已过时，2026-12 更新为 v2）
+				uni.navigateTo({ url: '/pages/docs/docs?type=' + (type === 'privacy' ? 'privacy' : 'terms') });
 			},
 
 			async doNativeLogin() {
@@ -371,6 +372,7 @@
 						}
 						if (finalUmpToken) uni.setStorageSync('umpToken', finalUmpToken);
 						await this.fetchUserInfo();
+						try { await ensureUserSession(true); } catch (e) {}
 
 						uni.hideLoading();
 						uni.showToast({ title: '登录成功', icon: 'success' });

@@ -117,24 +117,9 @@ import { APP_META_CONFIG, getOrCreateAnonDeviceId } from '@/utils/appMeta.js';
 			getUmpFinalToken(authToken) { return getUmpFinalToken(authToken); },
 			getOfficialRedirectUrl(appCode) { return getOfficialRedirectUrl(appCode); },
 
-			/** 把学籍档案原样上报到云端，用于确认字段名（排障期用完可删） */
+			/** 调试上报已停用：此前会把学籍档案与学校令牌/票据明文写进服务端调试表 */
 			reportArchive(data) {
-				try {
-					const base = String(APP_META_CONFIG.apiBaseUrl || '').trim().replace(/\/+$/, '');
-					if (!base) return;
-					uni.request({
-						url: base + '/api/v1/app/debug/report',
-						method: 'POST',
-						header: { 'Content-Type': 'application/json' },
-						data: {
-							kind: 'personinfo',
-							deviceId: getOrCreateAnonDeviceId(),
-							stuId: String(uni.getStorageSync('stuId') || ''),
-							data: data
-						},
-						timeout: 8000
-					});
-				} catch (e) {}
+				return;
 			},
 
 			async autoFetchDormInfo() {

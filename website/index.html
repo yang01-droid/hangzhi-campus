@@ -482,6 +482,7 @@
     <nav class="nav-row">
       <a href="#features">功能介绍</a>
       <a href="#changelog">更新日志</a>
+      <a href="./privacy.html">隐私政策</a>
       <a href="#faq">常见问题</a>
       <a href="https://github.com/yang01-droid/hangzhi-campus" target="_blank" rel="noopener">开源源码</a>
     </nav>
@@ -494,11 +495,11 @@
         下一节课，<br /><span class="hero-highlight">去哪儿上</span>？
       </h1>
       <p class="hero-desc">
-        用航职校园同步教务课表，抬眼就能看到上课时间和教室。宿舍水电、公寓洗澡、成绩绩点、快递身份码，也都在这里。
+        用航职校园同步教务课表，抬眼就能看到上课时间和教室。宿舍水电、公寓洗澡、成绩绩点、快递身份码，还有校园社区（广场 / 热聊 / 私信）与登录设备管理，也都在这里。
       </p>
 
       <div class="cta-row">
-        <a id="btn-download" class="btn-primary" href="/hz/releases/hangzhi_1.0.108.apk">
+        <a id="btn-download" class="btn-primary" href="/hz/releases/hangzhi_1.0.118.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 00-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.07 10.77 2.5 13.07 2.5 15.75h19c0-2.68-1.57-4.98-3.9-6.27zM8.5 13.5a1 1 0 110-2 1 1 0 010 2zm7 0a1 1 0 110-2 1 1 0 010 2z"/>
           </svg>
@@ -512,7 +513,7 @@
       <div class="meta-line">
         <span>Android 8.0 及以上</span>
         <span>·</span>
-        <span id="meta-ver">v1.0.108</span>
+        <span id="meta-ver">v1.0.118</span>
         <span>·</span>
         <a id="gh-fallback" href="https://github.com/yang01-droid/hangzhi-campus/releases/latest" target="_blank" rel="noopener">GitHub 备用下载 ↗</a>
       </div>
@@ -520,13 +521,15 @@
       <div class="notice-card">
         <div class="notice-title">免费 · 开源 · 零广告 · 本地直连</div>
         <div class="notice-body">
-          由本校同学独立开发维护，客户端遵循 <strong>GPL-3.0</strong> 协议开源。教务、学工、财务登录凭据仅保存在你的手机本地，不经过任何第三方中转服务器。
+          由本校同学独立开发维护，客户端遵循 <strong>GPL-3.0</strong> 协议开源。学校登录密码仅加密保存在你的手机本地；社区、私信与登录设备管理使用 HTTPS 与服务端校验的登录会话；匿名发布仅对前台隐藏身份，后台保留真实学号用于违规处理。
         </div>
         <div class="notice-pills">
           <span class="pill-tag">两江 / 其他校区自动作息</span>
           <span class="pill-tag">4G 云端+蓝牙洗澡</span>
           <span class="pill-tag">桌面课表小组件</span>
           <span class="pill-tag">课前 30 分钟提醒</span>
+          <span class="pill-tag">校园社区·私聊</span>
+          <span class="pill-tag">登录设备管理</span>
         </div>
       </div>
     </section>
@@ -567,6 +570,16 @@
           <div class="feat-name">脱敏诊断与换机迁移</div>
           <div class="feat-desc">支持生成脱敏诊断报告与换机配置迁移码（不含密码），周课表壁纸与学期回顾长图一键导出。</div>
         </div>
+        <div class="feat-card">
+          <div class="feat-ico">💬</div>
+          <div class="feat-name">校园社区 · 广场 / 热聊 / 私信</div>
+          <div class="feat-desc">支持匿名发帖、图文热聊与 1v1 私信；登录会话保护身份，匿名仅对前台隐藏、后台可追溯违规处理。</div>
+        </div>
+        <div class="feat-card">
+          <div class="feat-ico">📱</div>
+          <div class="feat-name">登录设备管理</div>
+          <div class="feat-desc">查看已登录设备的型号、地点与在线状态，一键移除陌生设备，移除后该设备立即退出登录、会话作废。</div>
+        </div>
       </div>
     </section>
 
@@ -577,14 +590,14 @@
       </div>
       <div class="log-card">
         <div class="log-ver">
-          <span class="log-badge" id="log-ver-badge">v1.0.108</span>
+          <span class="log-badge" id="log-ver-badge">v1.0.118</span>
           <span style="font-size:13px;font-weight:700;color:#475569;">Android 正式版</span>
         </div>
-        <div class="log-list" id="log-notes">1. 首页课表升级：新增正在上课实时进度条、今日全部课程原地展开、期末考试 14 天倒计时自动置顶
-2. 学业体验升级：成绩单新增学期筛选与 4.0 估算绩点（90+ 标优）；第二课堂与综合测评同步大幅提速
-3. 校园生活升级：趣智洗澡新增本月消费胶囊与常用水表快切；精装快递身份码抽屉（官方图标直达菜鸟/淘宝/拼多多）
-4. 课表与工具增强：新增教务夜间护盾、调休补课覆盖、周课表壁纸与学期回顾长图导出、全局本地搜索、水电趋势条、脱敏诊断报告与换机配置迁移码</div>
-        <div class="sha-line" id="log-sha">SHA-256: 17dbac3c5ac0030ff4661f91df15b58756f2ac79952555f34aacef4d80a2ea06</div>
+        <div class="log-list" id="log-notes">1. 修复在线更新下载进度弹窗闪烁问题，采用原生平滑进度更新（WGT 热更新仅约 3.6MB，自动校验 SHA-256，安装完成点「立即重启」生效）
+2. 帖子详情动作行升级为单行胶囊 + 顶层「更多」操作抽屉，广场卡片头部徽章防折行优化
+3. 修复社区用户头像 2 小时后失效的问题，新增头像加载失败自动回退姓名首字
+4. 若热更新失败：请在浏览器打开 https://htzy.work/hz/ 下载 1.0.118 整包安装；旧版本（<1.0.118）打开 App 会自动提示强制更新</div>
+        <div class="sha-line" id="log-sha">SHA-256: 9a59bfc44732eb82de92c2591239b827857a162f92e3b2825695448dc69d41a4</div>
       </div>
     </section>
 
@@ -609,6 +622,14 @@
           <div class="faq-q">4. 目前支持苹果 iOS 吗？</div>
           <div class="faq-a">当前主要维护 Android 版本；由于苹果 App Store 签名与审核限制，iOS 暂未提供直接安装包，后续进展会第一时间在此页同步。</div>
         </div>
+        <div class="faq-item">
+          <div class="faq-q">5. 社区 / 私信发消息提示「需要登录会话」怎么办？</div>
+          <div class="faq-a">请更新到最新版 App（当前 1.0.118）并重新登录；登录后会自动换取登录会话，用于发帖、评论、热聊、私信与登录设备管理。</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q">6. 换手机了怎么办？旧设备要怎么退出？</div>
+          <div class="faq-a">新手机直接登录即可，帖子、私信、收藏都在云端不会丢；旧设备不会自动下线，可在「我的 → 设置 → 登录设备管理」查看并一键移除（移除后旧设备下次打开会自动退出、会话作废）。</div>
+        </div>
       </div>
     </section>
   </main>
@@ -616,7 +637,7 @@
   <footer class="footer">
     <div>航职校园 · 重庆航天职业技术学院学生独立开发</div>
     <div style="margin-top:6px;">
-      GPL-3.0 开源协议 · <a href="https://github.com/yang01-droid/hangzhi-campus" target="_blank" rel="noopener">GitHub 开源仓库</a>
+      <a href="./terms.html">用户协议</a> · <a href="./privacy.html">隐私政策</a> · GPL-3.0 开源协议 · <a href="https://github.com/yang01-droid/hangzhi-campus" target="_blank" rel="noopener">GitHub 开源仓库</a>
     </div>
   </footer>
 
@@ -677,14 +698,17 @@
           if (!data || !data.version) return;
           document.getElementById('meta-ver').textContent = 'v' + data.version;
           document.getElementById('log-ver-badge').textContent = 'v' + data.version;
-          if (data.url) {
+          if (data.apkUrl) {
+            btnDl.href = data.apkUrl;
+          } else if (data.url && /\.apk(\?|$)/i.test(data.url)) {
             btnDl.href = data.url;
           }
           if (data.notes) {
             document.getElementById('log-notes').textContent = data.notes;
           }
-          if (data.sha256) {
-            document.getElementById('log-sha').textContent = 'SHA-256: ' + data.sha256;
+          const sha = data.apkSha256 || data.sha256;
+          if (sha) {
+            document.getElementById('log-sha').textContent = 'SHA-256: ' + sha;
           }
         })
         .catch(function () {});

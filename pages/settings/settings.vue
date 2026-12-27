@@ -11,6 +11,14 @@
 				<text class="item-arrow">›</text>
 			</view>
 
+			<view class="list-item" @click="navToDevices">
+				<view class="item-col">
+					<text class="item-title">登录设备管理</text>
+					<text class="item-sub">查看已登录设备，移除陌生设备</text>
+				</view>
+				<text class="item-arrow">›</text>
+			</view>
+
 			<view class="list-item">
 				<view class="item-col">
 					<text class="item-title">课前 30 分钟提醒</text>
@@ -193,6 +201,10 @@
 					showCancel: false,
 					confirmText: '知道了'
 				});
+			},
+
+			navToDevices() {
+				uni.navigateTo({ url: '/pages/devices/devices' });
 			},
 
 			logout() {

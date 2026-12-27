@@ -33,6 +33,7 @@
 					class="x-item"
 					v-for="(tab, idx) in renderTabs"
 					:key="tab.key"
+					:id="'hz-tab-' + tab.key"
 					:class="{ 'is-popping': popIconIndex === idx }"
 					@click="onItemClick(tab, idx)"
 				>

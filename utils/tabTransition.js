@@ -2,12 +2,23 @@
 
 let pendingTabTrans = null;
 let nativeTabBarHidden = false;
+let coldLaunchRevealConsumed = false;
+
+export function consumeColdLaunchReveal() {
+	if (coldLaunchRevealConsumed) return false;
+	coldLaunchRevealConsumed = true;
+	return true;
+}
 
 export function hideNativeTabBarOnce() {
 	if (nativeTabBarHidden) return;
-	nativeTabBarHidden = true;
 	try {
-		uni.hideTabBar({ animation: false });
+		uni.hideTabBar({
+			animation: false,
+			success: () => {
+				nativeTabBarHidden = true;
+			}
+		});
 	} catch (e) {}
 }
 

@@ -6,7 +6,7 @@
  * 说明：plus.* 全靠条件编译包裹，H5 / 小程序端调用会直接抛错，不会静默挂死。
  */
 
-import { md5Hex } from '@/utils/md5.js';
+import { md5Hex } from '@/utils/qzxyCrypto.js';
 
 const CAS_HOST = 'http://sc.cqepc.cn';
 const CAS_HOST_PORT = 'http://sc.cqepc.cn:10001';
@@ -110,7 +110,7 @@ export function clearAuthStorage() {
 		'secondClassToken', 'secondClassCache', 'xgJudgeCache', 'billCache',
 		'xgLeaveCache', 'xgHolidayCache', 'examScheduleCache', 'myCourses',
 		'userName', 'className', 'majorName', 'stuId', 'pwdCipher',
-		'myDormRoom', 'myDormPwd', 'myPhone'
+		'myDormRoom', 'myDormPwd', 'myPhone', 'hz_user_session', 'hz_user_session_meta'
 	].forEach(k => uni.removeStorageSync(k));
 
 	// #ifdef APP-PLUS

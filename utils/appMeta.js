@@ -7,8 +7,7 @@
  */
 
 export const APP_META_CONFIG = {
-	// 自托管云端更新与统计服务地址（留空则纯离线运行，零报错、零额外开销）
-	apiBaseUrl: ''
+	apiBaseUrl: 'https://htzy.work/hz'
 };
 
 const STORAGE_DEVICE_ID = 'hz_anon_device_id';
@@ -20,6 +19,8 @@ const STORAGE_ADMIN_TOKEN = 'hz_admin_token';
 const STORAGE_ADMIN_SESSION = 'hz_admin_session';
 const STORAGE_PENDING_UPDATE = 'hz_pending_update';
 const STORAGE_PENDING_MESSAGES = 'hz_pending_messages';
+const STORAGE_USER_SESSION = 'hz_user_session';
+const STORAGE_USER_SESSION_META = 'hz_user_session_meta';
 
 function getBaseUrl() {
 	return String(APP_META_CONFIG.apiBaseUrl || '').trim().replace(/\/+$/, '');
@@ -42,7 +43,12 @@ export function getOrCreateAnonDeviceId() {
 	}
 }
 
+let _cachedAppVersion = null;
+
 export function getCurrentAppVersion() {
+	if (_cachedAppVersion) {
+		return Promise.resolve(_cachedAppVersion);
+	}
 	return new Promise((resolve) => {
 		const fallback = { version: '1.0.1', versionCode: 101 };
 		// #ifdef APP-PLUS
@@ -51,7 +57,8 @@ export function getCurrentAppVersion() {
 				plus.runtime.getProperty(plus.runtime.appid, (info) => {
 					const ver = (info && info.version) || fallback.version;
 					const code = Number(info && info.versionCode) || fallback.versionCode;
-					resolve({ version: ver, versionCode: code });
+					_cachedAppVersion = { version: ver, versionCode: code };
+					resolve(_cachedAppVersion);
 				});
 				return;
 			}
@@ -241,43 +248,19 @@ export function takeNextPendingMessage() {
  *   replyAdminMessage({ msgId: 12, content: '收到，谢谢老师' })
  *   replyAdminMessage({ content: '主动反馈内容' })   // msgId 省略 = 主动反馈
  */
-export function replyAdminMessage(options) {	const opts = options || {};
-	const base = getBaseUrl();
-	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
+export function replyAdminMessage(options) {
+	// 走 communityRequest：自动带 X-User-Session
+	const opts = options || {};
 	const content = String(opts.content || '').trim();
 	if (!content) return Promise.reject(new Error('回复内容不能为空'));
 	if (content.length > 500) return Promise.reject(new Error('回复内容不能超过 500 字'));
-
-	let stuId = '';
-	let userName = '';
-	try {
-		stuId = String(uni.getStorageSync('stuId') || '');
-		userName = String(uni.getStorageSync('userName') || '');
-	} catch (e) {}
-
-	return new Promise((resolve, reject) => {
-		uni.request({
-			url: `${base}/api/v1/app/messages/reply`,
-			method: 'POST',
-			header: { 'Content-Type': 'application/json' },
-			data: {
-				msgId: Number(opts.msgId) || 0,
-				deviceId: getOrCreateAnonDeviceId(),
-				stuId: stuId,
-				userName: userName,
-				content: content
-			},
-			timeout: 10000,
-			success: (res) => {
-				const body = parseJsonBody(res && res.data);
-				if (res.statusCode === 200 && body && body.ok) {
-					resolve(body);
-					return;
-				}
-				reject(new Error((body && body.message) || `提交失败 (${res.statusCode})`));
-			},
-			fail: () => reject(new Error('网络异常，回复未送达'))
-		});
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/messages/reply', 'POST', {
+		msgId: Number(opts.msgId) || 0,
+		deviceId: me.deviceId,
+		stuId: me.stuId,
+		userName: me.userName,
+		content: content
 	});
 }
 
@@ -410,6 +393,7 @@ export function downloadAndInstallUpdate(updateInfo, onProgress) {
 			return;
 		}
 		const isWgt = updateInfo.type === 'wgt' || /\.wgt(\?|$)/i.test(updateInfo.url);
+		let lastPct = -1;
 		const dtask = plus.downloader.createDownload(
 			updateInfo.url,
 			{ filename: isWgt ? '_doc/update/app.wgt' : '_downloads/hangzhi_update.apk' },
@@ -417,6 +401,9 @@ export function downloadAndInstallUpdate(updateInfo, onProgress) {
 				if (status !== 200) {
 					reject(new Error('下载失败，请检查网络'));
 					return;
+				}
+				if (typeof onProgress === 'function') {
+					try { onProgress(100, 'installing'); } catch (e) {}
 				}
 				const doInstall = () => {
 					plus.runtime.install(
@@ -468,7 +455,10 @@ export function downloadAndInstallUpdate(updateInfo, onProgress) {
 		dtask.addEventListener('statechanged', (task) => {
 			if (task.state === 3 && task.totalSize > 0 && typeof onProgress === 'function') {
 				const pct = Math.min(100, Math.round((task.downloadedSize / task.totalSize) * 100));
-				onProgress(pct);
+				if (pct !== lastPct) {
+					lastPct = pct;
+					onProgress(pct, 'downloading');
+				}
 			}
 		});
 		dtask.start();
@@ -497,21 +487,31 @@ export async function reportAndFetchUsageStats(force = false, enforceBanRedirect
 	try {
 		const cur = await getCurrentAppVersion();
 		const sys = uni.getSystemInfoSync();
+		// 身份绑定与管理员入口都以会话为准：心跳前先确保有 X-User-Session
+		try { await ensureUserSessionIfNeeded(); } catch (e) {}
+		const _usTok0 = getUserSessionToken();
 		const res = await uni.request({
 			url: `${base}/api/v1/app/heartbeat`,
 			method: 'POST',
-			header: { 'Content-Type': 'application/json' },
+			header: _usTok0 ? { 'Content-Type': 'application/json', 'X-User-Session': _usTok0 } : { 'Content-Type': 'application/json' },
 			data: {
 				deviceId: getOrCreateAnonDeviceId(),
 				stuId: String(uni.getStorageSync('stuId') || ''),
 				userName: String(uni.getStorageSync('userName') || ''),
 				version: cur.version,
 				versionCode: cur.versionCode,
-				platform: (sys && sys.platform) || 'android'
+				platform: (sys && sys.platform) || 'android',
+				// 登录设备管理展示用的设备名称（型号），老客户端不发则为空，服务端会兜底
+				deviceName: String((sys && (sys.model || sys.brand)) || '').slice(0, 60)
 			},
 			timeout: 8000
 		});
 		const body = parseJsonBody(res && res.data);
+		// 该设备被「登录设备管理」移除：清登录态并回登录页
+		if (body && body.kicked) {
+			handleDeviceKicked();
+			return { configured: true, kicked: true, totalUsers: null, todayActive: null, banned: false, isAdmin: false };
+		}
 		// 必须同时满足 HTTP 200 且业务未失败，否则 429/500 的错误体会把缓存洗成空值，
 		// 导致管理员入口消失、人数统计变空长达一个节流周期
 		const isOk = !!(res && res.statusCode === 200 && body && body.ok !== false);
@@ -560,6 +560,25 @@ export function redirectToBannedPage(banInfo) {
 		const curRoute = pages && pages.length > 0 ? pages[pages.length - 1].route : '';
 		if (curRoute === 'pages/banned/banned') return;
 		uni.reLaunch({ url: '/pages/banned/banned' });
+	} catch (e) {}
+}
+
+/** 该设备已被移出登录设备列表：清掉本地登录态并回到登录页 */
+function handleDeviceKicked() {
+	try {
+		[
+			'isDemoMode', 'isLogin', 'authToken', 'sessionCookie', 'umpToken', 'umpTokenExpireAt', 'pcUmpToken', 'pcUmpTokenExpireAt',
+			'secondClassToken', 'secondClassCache', 'xgJudgeCache', 'billCache',
+			'xgLeaveCache', 'xgHolidayCache', 'examScheduleCache', 'myCourses',
+			'userName', 'className', 'majorName', 'stuId', 'pwdCipher',
+			'myDormRoom', 'myDormPwd', 'myPhone', 'hz_user_session', 'hz_user_session_meta'
+		].forEach((k) => uni.removeStorageSync(k));
+		const pages = getCurrentPages();
+		const cur = pages && pages.length > 0 ? pages[pages.length - 1].route : '';
+		if (cur !== 'pages/login/login') {
+			uni.showToast({ title: '该设备已被移出登录设备列表，请重新登录', icon: 'none', duration: 2600 });
+			setTimeout(() => { try { uni.reLaunch({ url: '/pages/login/login' }); } catch (e) {} }, 600);
+		}
 	} catch (e) {}
 }
 
@@ -725,69 +744,43 @@ export function fetchChatMessages(options) {
 	});
 }
 
-/** 发一条公开聊天（支持文字与图片） */
-export function sendChatMessage(content, imageUrl = '') {
+/** 发一条公开聊天（支持文字、图片、匿名与引用回复） */
+export function sendChatMessage(content, imageUrl = '', anonymous = false, quote = null) {
+	// 走 communityRequest：自动带 X-User-Session、会话失效自动重签重试
 	const text = String(content === undefined || content === null ? '' : content).trim();
 	const img = String(imageUrl || '').trim();
 	if (!text && !img) return Promise.reject(new Error('内容和图片不能同时为空'));
 	if (text.length > 300) return Promise.reject(new Error('内容不能超过 300 字'));
-	const base = getBaseUrl();
-	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
-	let stuId = '';
-	let userName = '';
-	let className = '';
-	try {
-		stuId = String(uni.getStorageSync('stuId') || '');
-		userName = String(uni.getStorageSync('userName') || '');
-		className = String(uni.getStorageSync('className') || '');
-	} catch (e) {}
-	return new Promise((resolve, reject) => {
-		uni.request({
-			url: `${base}/api/v1/app/chat/send`,
-			method: 'POST',
-			header: { 'Content-Type': 'application/json' },
-			data: {
-				deviceId: getOrCreateAnonDeviceId(),
-				stuId: stuId,
-				userName: userName,
-				className: className,
-				content: text,
-				imageUrl: img
-			},
-			timeout: 12000,
-			success: (res) => {
-				const body = parseJsonBody(res && res.data);
-				if (res.statusCode === 200 && body && body.ok) {
-					resolve(body);
-					return;
-				}
-				reject(new Error((body && body.message) || `发送失败 (${res.statusCode})`));
-			},
-			fail: () => reject(new Error('网络异常，发送失败'))
-		});
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/send', 'POST', {
+		deviceId: me.deviceId,
+		stuId: me.stuId,
+		userName: me.userName,
+		className: me.className,
+		content: text,
+		imageUrl: img,
+		anonymous: !!anonymous,
+		quoteId: quote && quote.id ? Number(quote.id) : 0
 	});
 }
 
 /** 删除自己发的聊天（别人的删不掉，服务端返回 404） */
-export function removeChatMessage(id) {	const base = getBaseUrl();
-	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
-	return new Promise((resolve, reject) => {
-		uni.request({
-			url: `${base}/api/v1/app/chat/remove`,
-			method: 'POST',
-			header: { 'Content-Type': 'application/json' },
-			data: { id: Number(id), deviceId: getOrCreateAnonDeviceId() },
-			timeout: 12000,
-			success: (res) => {
-				const body = parseJsonBody(res && res.data);
-				if (res.statusCode === 200 && body && body.ok) {
-					resolve(body);
-					return;
-				}
-				reject(new Error((body && body.message) || `删除失败 (${res.statusCode})`));
-			},
-			fail: () => reject(new Error('网络异常，删除失败'))
-		});
+export function removeChatMessage(id) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/remove', 'POST', {
+		id: Number(id),
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	});
+}
+
+/** 2 分钟内撤回自己发的热聊消息 */
+export function recallChatMessage(id) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/recall', 'POST', {
+		id: Number(id),
+		deviceId: me.deviceId,
+		stuId: me.stuId
 	});
 }
 
@@ -915,10 +908,109 @@ function getSelfIdentity() {
 	};
 }
 
-function communityRequest(path, method = 'GET', data = null, withAdminHeader = false) {
+
+/* ---------------- 用户登录会话（X-User-Session） ---------------- */
+let _userSessionInflight = null;
+let _lastEnsureUserSessionTs = 0;
+
+export function getUserSessionToken() {
+	if (!getBaseUrl()) return '';
+	try {
+		const tok = String(uni.getStorageSync(STORAGE_USER_SESSION) || '').trim();
+		const meta = uni.getStorageSync(STORAGE_USER_SESSION_META) || null;
+		if (!tok || !meta) return '';
+		if (String(meta.deviceId || '') !== getOrCreateAnonDeviceId()) return '';
+		if (Number(meta.exp || 0) <= Date.now() + 60 * 1000) return '';
+		return tok;
+	} catch (e) {
+		return '';
+	}
+}
+
+export function clearUserSession() {
+	try { uni.removeStorageSync(STORAGE_USER_SESSION); uni.removeStorageSync(STORAGE_USER_SESSION_META); } catch (e) {}
+}
+
+/**
+ * 用学校令牌向自己的服务端换取登录会话（服务端会向学校接口验证 staffcode）。
+ * 成功后更新本机 stuId/userName/className 为学校验证过的值。
+ */
+export async function ensureUserSession(force = false) {
 	const base = getBaseUrl();
-	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
-	const headers = { 'Content-Type': 'application/json' };
+	if (!base) return '';
+	if (!force) {
+		const ok = getUserSessionToken();
+		if (ok) return ok;
+	}
+	const token = String(uni.getStorageSync('pcUmpToken') || '').trim() || String(uni.getStorageSync('umpToken') || '').trim();
+	if (!token) return '';
+	if (_userSessionInflight) return _userSessionInflight;
+	const dev = getOrCreateAnonDeviceId();
+	const p = new Promise((resolve) => {
+		try {
+			uni.request({
+				url: `${base}/api/v1/app/session`,
+				method: 'POST',
+				header: { 'Content-Type': 'application/json' },
+				data: {
+					deviceId: dev,
+					token,
+					authToken: String(uni.getStorageSync('authToken') || ''),
+					sessionCookie: String(uni.getStorageSync('sessionCookie') || '').slice(0, 900)
+				},
+				timeout: 15000,
+				success: (res) => {
+					const body = parseJsonBody(res && res.data) || {};
+					if (res && res.statusCode === 200 && body.ok && body.session) {
+						uni.setStorageSync(STORAGE_USER_SESSION, body.session);
+						uni.setStorageSync(STORAGE_USER_SESSION_META, { deviceId: dev, stuId: body.stuId || '', exp: Number(body.expiresAt) || 0 });
+						if (body.stuId) uni.setStorageSync('stuId', body.stuId);
+						if (body.userName) uni.setStorageSync('userName', body.userName);
+						if (body.className) uni.setStorageSync('className', body.className);
+						resolve(body.session);
+						return;
+					}
+					resolve('');
+				},
+				fail: () => resolve('')
+			});
+		} catch (e) {
+			resolve('');
+		}
+	});
+	_userSessionInflight = p.then((r) => { _userSessionInflight = null; return r; }, () => { _userSessionInflight = null; return ''; });
+	return _userSessionInflight;
+}
+
+/** 没有有效会话时才尝试换一次（带 30s 冷却，避免反复打学校接口） */
+export async function ensureUserSessionIfNeeded() {
+	const ok = getUserSessionToken();
+	if (ok) return ok;
+	const now = Date.now();
+	if (now - _lastEnsureUserSessionTs < 30 * 1000) return '';
+	_lastEnsureUserSessionTs = now;
+	try { return await ensureUserSession(false); } catch (e) { return ''; }
+}
+
+async function communityRequest(path, method = 'GET', data = null, withAdminHeader = false, _retry = 0) {
+	const base = getBaseUrl();
+	if (!base) throw new Error('尚未配置云服务器地址');
+	// 受保护接口需要 X-User-Session：没有或已过期时先用学校令牌换一次
+	if (!getUserSessionToken()) {
+		try { await ensureUserSessionIfNeeded(); } catch (e) {}
+	}
+	if (!_cachedAppVersion) {
+		try { await getCurrentAppVersion(); } catch (e) {}
+	}
+	const headers = {
+		'Content-Type': 'application/json',
+		'X-Device-Id': getOrCreateAnonDeviceId()
+	};
+	if (_cachedAppVersion && _cachedAppVersion.versionCode) {
+		headers['X-App-Version-Code'] = String(_cachedAppVersion.versionCode);
+	}
+	const _usTok = getUserSessionToken();
+	if (_usTok) headers['X-User-Session'] = _usTok;
 	if (withAdminHeader) {
 		const ah = getAdminSessionHeader();
 		if (ah) Object.assign(headers, ah);
@@ -936,7 +1028,17 @@ function communityRequest(path, method = 'GET', data = null, withAdminHeader = f
 					resolve(body);
 					return;
 				}
-				reject(new Error((body && body.message) || `请求失败 (${res.statusCode})`));
+				// 会话失效（换密钥 / 过期 / 被服务端作废）：清掉旧会话，用学校令牌重签一次后重试
+				const msg = (body && body.message) || '';
+				if (res.statusCode === 401 && /登录会话/.test(msg) && _retry < 1) {
+					clearUserSession();
+					ensureUserSession(true).then((tok) => {
+						if (!tok) { reject(new Error(msg)); return; }
+						communityRequest(path, method, data, withAdminHeader, _retry + 1).then(resolve, reject);
+					}, () => reject(new Error(msg)));
+					return;
+				}
+				reject(new Error(msg || `请求失败 (${res.statusCode})`));
 			},
 			fail: () => reject(new Error('网络异常，请检查网络'))
 		});
@@ -947,37 +1049,69 @@ export function fetchPosts(options) {
 	const o = options || {};
 	const me = getSelfIdentity();
 	const q = ['limit=' + (o.limit || 20)];
+	if (o.mine) q.push('mine=1');
+	if (o.fav) q.push('fav=1');
 	if (o.tag && o.tag !== '全部') q.push('tag=' + encodeURIComponent(o.tag));
+	if (o.sort) q.push('sort=' + encodeURIComponent(o.sort));
+	if (o.offset) q.push('offset=' + Number(o.offset));
 	if (o.before) q.push('before=' + Number(o.before));
 	q.push('deviceId=' + encodeURIComponent(me.deviceId));
 	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
 	return communityRequest(`/api/v1/app/chat/posts/list?${q.join('&')}`, 'GET');
 }
 
-export function createPost({ tag = '日常', title = '', content = '', images = [] }) {
+export function fetchPostDetail(postId) {
+	const me = getSelfIdentity();
+	const q = ['postId=' + Number(postId), 'deviceId=' + encodeURIComponent(me.deviceId)];
+	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
+	return communityRequest(`/api/v1/app/chat/posts/detail?${q.join('&')}`, 'GET');
+}
+
+export function resolvePostStatus(id, resolved = true) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/resolve', 'POST', {
+		id: Number(id),
+		resolved: !!resolved,
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	});
+}
+
+export function createPost({ tag = '日常', title = '', content = '', images = [], anonymous = false }) {
 	const me = getSelfIdentity();
 	return communityRequest('/api/v1/app/chat/posts/create', 'POST', {
 		...me,
 		tag,
 		title: String(title || '').trim(),
 		content: String(content || '').trim(),
-		images: Array.isArray(images) ? images.slice(0, 4) : []
+		images: Array.isArray(images) ? images.slice(0, 4) : [],
+		anonymous: !!anonymous
 	});
 }
 
-export function uploadPostImage(filePath) {
+export async function uploadPostImage(filePath) {
 	const base = getBaseUrl();
-	if (!base) return Promise.reject(new Error('尚未配置云服务器地址'));
+	if (!base) throw new Error('尚未配置云服务器地址');
+	try { if (!getUserSessionToken()) await ensureUserSessionIfNeeded(); } catch (e) {}
+	if (!_cachedAppVersion) {
+		try { await getCurrentAppVersion(); } catch (e) {}
+	}
 	const me = getSelfIdentity();
+	const _usTok = getUserSessionToken();
+	const uploadHeaders = {
+		'X-Stu-Id': me.stuId || '',
+		'X-Device-Id': me.deviceId || '',
+		'X-User-Session': _usTok || ''
+	};
+	if (_cachedAppVersion && _cachedAppVersion.versionCode) {
+		uploadHeaders['X-App-Version-Code'] = String(_cachedAppVersion.versionCode);
+	}
 	return new Promise((resolve, reject) => {
 		uni.uploadFile({
 			url: `${base}/api/v1/app/chat/posts/upload`,
 			filePath,
 			name: 'file',
-			header: {
-				'X-Stu-Id': me.stuId || '',
-				'X-Device-Id': me.deviceId || ''
-			},
+			header: uploadHeaders,
 			timeout: 25000,
 			success: (res) => {
 				const body = parseJsonBody(res && res.data);
@@ -1001,6 +1135,15 @@ export function togglePostLike(postId) {
 	});
 }
 
+export function togglePostFavorite(postId) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/favorite', 'POST', {
+		postId: Number(postId),
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	});
+}
+
 export function fetchPostComments(postId, limit = 60) {
 	const me = getSelfIdentity();
 	const q = [
@@ -1012,7 +1155,7 @@ export function fetchPostComments(postId, limit = 60) {
 	return communityRequest(`/api/v1/app/chat/posts/comments?${q.join('&')}`, 'GET');
 }
 
-export function createPostComment(postId, content, replyTo = null) {
+export function createPostComment(postId, content, replyTo = null, anonymous = false) {
 	const me = getSelfIdentity();
 	return communityRequest('/api/v1/app/chat/posts/comment', 'POST', {
 		...me,
@@ -1020,8 +1163,19 @@ export function createPostComment(postId, content, replyTo = null) {
 		content: String(content || '').trim(),
 		replyToId: replyTo && replyTo.id ? Number(replyTo.id) : 0,
 		replyToStuId: replyTo && replyTo.stuId ? String(replyTo.stuId) : '',
-		replyToName: replyTo && replyTo.name ? String(replyTo.name) : ''
+		replyToName: replyTo && replyTo.name ? String(replyTo.name) : '',
+		anonymous: !!anonymous
 	});
+}
+
+export function pinPost(id, pinned = true) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/posts/pin', 'POST', {
+		id: Number(id),
+		pinned: !!pinned,
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	}, true);
 }
 
 export function removePost(id, asAdmin = false) {
@@ -1088,6 +1242,16 @@ export function sendDmMessage(roomId, content, imageUrl = '') {
 	});
 }
 
+export function recallDmMessage(roomId, id) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/dm/recall', 'POST', {
+		roomId: Number(roomId),
+		id: Number(id),
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	});
+}
+
 export function markDmRead(roomId, lastReadId = 0) {
 	const me = getSelfIdentity();
 	if (!me.stuId) return Promise.resolve({ ok: true });
@@ -1150,5 +1314,90 @@ export function toggleBlockUser({ targetStuId, targetName = '', action = 'block'
 		targetStuId: String(targetStuId || '').trim(),
 		targetName: String(targetName || '').trim(),
 		action
+	});
+}
+
+/** 同步用户自定义头像到云端（支持传入本地路径自动上传，或已上传的远程 URL） */
+export async function syncUserAvatar(filePathOrUrl) {
+	const src = String(filePathOrUrl || '').trim();
+	const me = getSelfIdentity();
+	if (!src) {
+		return communityRequest('/api/v1/app/user/avatar', 'POST', { ...me, avatarUrl: '' });
+	}
+	let remoteUrl = src;
+	if (!/^https?:\/\//i.test(src) && !src.startsWith('/api/v1/app/chat/media/')) {
+		const up = await uploadPostImage(src);
+		remoteUrl = up && up.url ? up.url : '';
+	}
+	if (!remoteUrl) throw new Error('头像上传失败');
+	const res = await communityRequest('/api/v1/app/user/avatar', 'POST', {
+		...me,
+		avatarUrl: remoteUrl
+	});
+	try {
+		uni.setStorageSync('userAvatarRemote', (res && res.avatarUrl) || remoteUrl);
+		uni.setStorageSync('userAvatarSyncedSrc', src);
+	} catch (e) {}
+	return res;
+}
+
+/** 管理员信箱：拉取社区举报/违规处理工单（校验管理员设备绑定或会话） */
+export function fetchAdminInboxReports(status = '', limit = 50) {
+	const me = getSelfIdentity();
+	const q = [
+		'status=' + encodeURIComponent(String(status || '')),
+		'limit=' + Number(limit || 50),
+		'deviceId=' + encodeURIComponent(me.deviceId)
+	];
+	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
+	return communityRequest(`/api/v1/admin/reports?${q.join('&')}`, 'GET', null, true);
+}
+
+/** 管理员信箱：一键处置违规（delete / mute / ban / ignore / resolve） */
+export function resolveAdminInboxReport({ id, action = 'resolve', hours = 24 }) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/admin/reports/resolve', 'POST', {
+		id: Number(id),
+		action,
+		hours: Number(hours) || 24,
+		status: action === 'ignore' ? 'ignored' : 'resolved',
+		deviceId: me.deviceId,
+		stuId: me.stuId
+	}, true);
+}
+
+/** 社区互动提醒：拉取赞 / 评论 / 回复通知 */
+export function fetchCommunityNotifications(limit = 40) {
+	const me = getSelfIdentity();
+	if (!me.stuId) return Promise.resolve({ ok: true, unreadCount: 0, notifications: [] });
+	return communityRequest(`/api/v1/app/chat/notifications?stuId=${encodeURIComponent(me.stuId)}&limit=${Number(limit || 40)}`, 'GET');
+}
+
+/** 社区互动提醒：标记已读（不传 id 为全部已读） */
+export function markCommunityNotificationsRead(id = 0) {
+	const me = getSelfIdentity();
+	if (!me.stuId) return Promise.resolve({ ok: true, unreadCount: 0 });
+	return communityRequest('/api/v1/app/chat/notifications/read', 'POST', {
+		stuId: me.stuId,
+		id: Number(id) || 0
+	});
+}
+
+
+/* ---------------- 登录设备管理（QQ 风格） ---------------- */
+
+/** 登录设备列表 */
+export function fetchLoginDevices() {
+	const me = getSelfIdentity();
+	return communityRequest(`/api/v1/app/devices?stuId=${encodeURIComponent(me.stuId)}&deviceId=${encodeURIComponent(me.deviceId)}`, 'GET');
+}
+
+/** 移除某台登录设备（对方下次心跳将被强制退出登录） */
+export function removeLoginDevice(targetDeviceId) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/devices/remove', 'POST', {
+		stuId: me.stuId,
+		deviceId: me.deviceId,
+		targetDeviceId: String(targetDeviceId || '')
 	});
 }

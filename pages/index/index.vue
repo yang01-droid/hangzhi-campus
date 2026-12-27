@@ -1,5 +1,6 @@
 <template>
 	<view
+		v-if="isAuthReady"
 		class="page"
 		@touchstart="onTouchStart"
 		@touchmove="onTouchMove"
@@ -20,7 +21,7 @@
 			<text class="sunrise-hint">{{ refreshHint }}</text>
 		</view>
 
-		<view class="tab-scene">
+		<view class="tab-scene" :class="{ 'launch-scene-standby': showLaunchReveal && !launchRevealStarted, 'launch-scene-enter': launchRevealStarted }">
 		<view class="status-bar"></view>
 
 		<!-- 顶部极简导航栏 -->
@@ -963,15 +964,26 @@
 			@skip="finishOnboarding"
 		/>
 		<FloatingTabBar current="index" />
+		<LaunchReveal
+			v-if="showLaunchReveal"
+			@reveal-start="launchRevealStarted = true"
+			@done="onLaunchRevealDone"
+		/>
+	</view>
+	<view v-else class="auth-redirect-cover">
+		<view class="auth-redirect-crest">
+			<image class="auth-redirect-crest-img" src="/static/splash_crest.png" mode="aspectFit"></image>
+		</view>
 	</view>
 </template>
 
 <script>
 	import JSEncrypt from 'jsencrypt';
 	import FloatingTabBar from '@/components/FloatingTabBar.vue';
+	import LaunchReveal from '@/components/LaunchReveal.vue';
 	import OnboardingGuide from '@/components/OnboardingGuide.vue';
-	import { consumeTabTransition, hideNativeTabBarOnce } from '@/utils/tabTransition.js';
-	import { fetchPcUserInfo, getUmpFinalToken, getOfficialRedirectUrl, grabCookieFromWebview, pickResData, parseMaybeJson, isDemoAccount } from '@/utils/auth.js';
+	import { consumeColdLaunchReveal, consumeTabTransition, hideNativeTabBarOnce } from '@/utils/tabTransition.js';
+	import { fetchPcUserInfo, getUmpFinalToken, getOfficialRedirectUrl, grabCookieFromWebview, pickResData, parseMaybeJson, isDemoAccount, isLoggedIn, restoreNativeCookies } from '@/utils/auth.js';
 	import { scheduleCourseReminders } from '@/utils/courseReminder.js';
 	import { getActiveTimeMap, syncCampusTimeMapIfNeeded } from '@/utils/campusSchedule.js';
 	import {
@@ -995,9 +1007,14 @@
 	} from '@/utils/qzxyBle.js';
 
 	export default {
-		components: { FloatingTabBar, OnboardingGuide },
+		components: { FloatingTabBar, LaunchReveal, OnboardingGuide },
 		data() {
+			const authed = isLoggedIn();
+			const shouldPlayReveal = authed ? consumeColdLaunchReveal() : false;
 			return {
+				isAuthReady: authed,
+				showLaunchReveal: shouldPlayReveal,
+				launchRevealStarted: false,
 				userName: '未登录',
 				className: '',
 				userAvatar: '',
@@ -1112,9 +1129,29 @@
 						selector: '#guide-tools',
 						trigger: 'tap',
 						actionHint: '点击这里继续',
-						tryLabel: '完成引导',
+						tryLabel: '知道了',
 						title: '校园高频工具与分类',
-						desc: '请假与去向支持应用内直接填写提交，还有空教室实时查询与校历考试倒计时；顶部分类可切换「学业 / 生活 / 服务」。'
+						desc: '请假与去向支持应用内直接填写提交，还有空教室实时查询、校历考试倒计时与快递取件码；顶部分类可切换「学业 / 生活 / 服务」。'
+					},
+					{
+						key: 'chat',
+						selector: '#hz-tab-chat',
+						tabKey: 'chat',
+						trigger: 'tap',
+						actionHint: '进入社区',
+						tryLabel: '知道了',
+						title: '社区：广场 / 热聊 / 私信',
+						desc: '底部「社区」里有广场（发帖、匿名、评论点赞、举报拉黑）、热聊（全校聊天厅，可匿名、发图）和私信（按姓名或完整学号找同学，还能先给没用过 App 的学号留言，对方以后首次登录就能看到）；发帖、私信都以登录会话为准。'
+					},
+					{
+						key: 'profile',
+						selector: '#hz-tab-profile',
+						tabKey: 'profile',
+						trigger: 'tap',
+						actionHint: '进入我的',
+						tryLabel: '知道了',
+						title: '我的：使用指南与登录设备管理',
+						desc: '「我的 → 设置 → 登录设备管理」可查看已登录设备的型号、地点与在线状态，并一键移除陌生设备（移除后该设备立即退出、会话作废）；「我的 → 使用指南」可随时重看这份教程。'
 					}
 				],
 
@@ -1461,15 +1498,30 @@
 				};
 			}
 		},
+		onLoad() {
+			hideNativeTabBarOnce();
+			restoreNativeCookies();
+			if (!isLoggedIn()) {
+				this.isAuthReady = false;
+				this.showLaunchReveal = false;
+				// 不提前关原生屏，交由登录页 LaunchReveal 无缝接管播放校徽开屏动效
+				uni.reLaunch({ url: '/pages/login/login' });
+				return;
+			}
+			this.isAuthReady = true;
+		},
 		onReady() {
-			// #ifdef APP-PLUS
-			try { plus.navigator.closeSplashscreen(); } catch (e) {}
-			// #endif
+			if (!this.isAuthReady) return;
+			if (!this.showLaunchReveal) {
+				// #ifdef APP-PLUS
+				try { plus.navigator.closeSplashscreen(); } catch (e) {}
+				// #endif
+			}
 			this.measureCatTrack();
-			if (!uni.getStorageSync('hasSeenOnboarding_v2')) {
+			if (!uni.getStorageSync('hasSeenOnboarding_v3')) {
 				setTimeout(() => {
 					this.startOnboarding();
-				}, 500);
+				}, this.showLaunchReveal ? 950 : 500);
 			}
 		},
 		onPageScroll(e) {
@@ -1482,6 +1534,11 @@
 		},
 		onShow() {
 			hideNativeTabBarOnce();
+			if (!isLoggedIn()) {
+				this.isAuthReady = false;
+				return;
+			}
+			this.isAuthReady = true;
 			const trans = consumeTabTransition(0);
 			try { uni.$emit('hz_tab_reset_index', trans); } catch (e) {}
 			// 首次进入立即同步；后续切 Tab 延后 220ms 执行重型刷新，保证切页首帧 0 阻塞丝滑
@@ -1508,6 +1565,10 @@
 			if (this._billFlipTimer) { clearTimeout(this._billFlipTimer); this._billFlipTimer = null; }
 		},
 		methods: {
+			onLaunchRevealDone() {
+				this.showLaunchReveal = false;
+				this.launchRevealStarted = false;
+			},
 			runIndexOnShowWork() {
 			this.updateDateText();
 
@@ -1643,6 +1704,23 @@
 				});
 			},
 
+			// 悬浮底栏各项的估算区域（selector 查不到子组件节点时兜底）
+			getTabRect(key) {
+				const sys = uni.getSystemInfoSync();
+				const winW = sys.windowWidth || 375;
+				const winH = sys.windowHeight || 800;
+				let safeB = 0;
+				try { safeB = Number((sys.safeAreaInsets && sys.safeAreaInsets.bottom) || 0); } catch (e) {}
+				if (!safeB) { try { if (sys.safeArea && sys.screenHeight) safeB = Math.max(0, sys.screenHeight - sys.safeArea.bottom); } catch (e) {} }
+				const pillW = Math.min(336, Math.max(256, winW - 36));
+				const pillLeft = (winW - pillW) / 2;
+				const pillTop = winH - safeB - 18 - 60;
+				const itemW = (pillW - 10) / 4;
+				const order = { index: 0, schedule: 1, chat: 2, profile: 3 };
+				const idx = order[key] || 0;
+				return { top: pillTop + 5, left: pillLeft + 5 + itemW * idx, width: itemW, height: 50 };
+			},
+
 			startOnboarding() {
 				this.activeIndex = 0;
 				this.onboardingStep = 0;
@@ -1681,6 +1759,15 @@
 				} else if (step.key === 'study') {
 					uni.showToast({ title: '全部掌握！随时下拉首页刷新数据', icon: 'none' });
 					this.onboardingStepDone = true;
+				} else if (step.key === 'tools') {
+					uni.showToast({ title: '快递取件码、空教室等在首页下方可直接使用', icon: 'none' });
+					this.onboardingStepDone = true;
+				} else if (step.key === 'chat') {
+					uni.showToast({ title: '社区在底部导航：广场 / 热聊 / 私信', icon: 'none' });
+					this.onboardingStepDone = true;
+				} else if (step.key === 'profile') {
+					uni.showToast({ title: '「我的」里有使用指南与登录设备管理', icon: 'none' });
+					this.onboardingStepDone = true;
 				}
 			},
 
@@ -1692,7 +1779,10 @@
 						try {
 							const q = uni.createSelectorQuery().in(this);
 							q.select(step.selector).boundingClientRect((rect) => {
-								if (!rect || rect.width <= 0) return;
+								if (!rect || rect.width <= 0) {
+									if (step.tabKey) this.onboardingRect = this.getTabRect(step.tabKey);
+									return;
+								}
 								const sys = uni.getSystemInfoSync();
 								const winH = sys.windowHeight || 800;
 								if (allowScroll && (rect.bottom > winH - 180 || rect.top < 76)) {
@@ -1736,7 +1826,7 @@
 				this.showOnboarding = false;
 				this.onboardingStepDone = false;
 				this.heroPreviewMode = 'real';
-				uni.setStorageSync('hasSeenOnboarding_v2', true);
+				uni.setStorageSync('hasSeenOnboarding_v3', true);
 				uni.pageScrollTo({ scrollTop: 0, duration: 200 });
 			},
 
@@ -7254,5 +7344,49 @@
 
 	.grade-exc {
 		color: #15803D !important;
+	}
+
+	/* 开屏柔和淡出时底层真实首页的轻微景深迎面推进（完成后清除 transform，不影响固定定位弹窗） */
+	.launch-scene-standby {
+		transform: scale3d(0.975, 0.975, 1);
+		transform-origin: center 42%;
+	}
+
+	.launch-scene-enter {
+		transform: scale3d(1, 1, 1);
+		transform-origin: center 42%;
+		transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	/* 未登录跳转登录页时的纯白校徽无缝承接层，杜绝闪现未登录首页 */
+	.auth-redirect-cover {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background-color: #FFFFFF;
+	}
+
+	.auth-redirect-crest {
+		position: fixed;
+		left: 50%;
+		top: 41vh;
+		width: 13.0vh;
+		height: 13.0vh;
+		margin-left: -6.5vh;
+		margin-top: -6.5vh;
+		border-radius: 50%;
+		background-color: #FFFFFF;
+		box-shadow: 0 10px 28px rgba(24, 74, 140, 0.12), 0 2px 6px rgba(17, 24, 39, 0.04);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.auth-redirect-crest-img {
+		width: 96%;
+		height: 96%;
+		display: block;
 	}
 </style>
