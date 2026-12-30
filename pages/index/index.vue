@@ -36,8 +36,14 @@
 					<text class="brand-sub">航职校园 · {{ dateText }}</text>
 				</view>
 			</view>
-			<view class="nav-right-btn" @click="goSettings">
-				<text class="nav-right-text">设置</text>
+			<view class="nav-right-group">
+				<view v-if="isNewYear" class="ny-festive-pill" @click="triggerNewYearWish">
+					<text class="ny-pill-star">✦</text>
+					<text class="ny-pill-txt">{{ newYearNum }} 元旦</text>
+				</view>
+				<view class="nav-right-btn" @click="goSettings">
+					<text class="nav-right-text">设置</text>
+				</view>
 			</view>
 		</view>
 
@@ -978,6 +984,7 @@
 			@skip="finishOnboarding"
 		/>
 		<FloatingTabBar current="index" />
+		<NewYearFX v-if="isNewYear" :burst-key="newYearBurstKey" theme="light" />
 		<LaunchReveal
 			v-if="showLaunchReveal"
 			@reveal-start="launchRevealStarted = true"
@@ -996,6 +1003,7 @@
 	import FloatingTabBar from '@/components/FloatingTabBar.vue';
 	import LaunchReveal from '@/components/LaunchReveal.vue';
 	import OnboardingGuide from '@/components/OnboardingGuide.vue';
+	import NewYearFX, { isNewYearSeason, getNewYearNumber } from '@/components/NewYearFX.vue';
 	import { consumeColdLaunchReveal, consumeTabTransition, hideNativeTabBarOnce } from '@/utils/tabTransition.js';
 	import { fetchPcUserInfo, getUmpFinalToken, getOfficialRedirectUrl, grabCookieFromWebview, pickResData, parseMaybeJson, isDemoAccount, isLoggedIn, restoreNativeCookies } from '@/utils/auth.js';
 	import { scheduleCourseReminders } from '@/utils/courseReminder.js';
@@ -1021,12 +1029,15 @@
 	} from '@/utils/qzxyBle.js';
 
 	export default {
-		components: { FloatingTabBar, LaunchReveal, OnboardingGuide },
+		components: { FloatingTabBar, LaunchReveal, OnboardingGuide, NewYearFX },
 		data() {
 			const authed = isLoggedIn();
 			const shouldPlayReveal = authed ? consumeColdLaunchReveal() : false;
 			return {
 				isAuthReady: authed,
+				isNewYear: isNewYearSeason(),
+				newYearNum: getNewYearNumber(),
+				newYearBurstKey: 0,
 				showLaunchReveal: shouldPlayReveal,
 				launchRevealStarted: false,
 				userName: '未登录',
@@ -1582,9 +1593,30 @@
 			onLaunchRevealDone() {
 				this.showLaunchReveal = false;
 				this.launchRevealStarted = false;
+				if (this.isNewYear && !this._playedOpeningNewYear) {
+					this._playedOpeningNewYear = true;
+					setTimeout(() => { this.newYearBurstKey += 1; }, 180);
+				}
+			},
+			triggerNewYearWish() {
+				this.newYearBurstKey += 1;
+				try { uni.vibrateShort({ type: 'light' }); } catch (e) {}
+				const wishes = [
+					`${this.newYearNum} 元旦快乐 · 新岁顺遂，期末全过 ✨`,
+					`${this.newYearNum} 万事胜意 · 崇德精技，前程似锦 ✦`,
+					`${this.newYearNum} 新年新气象 · 愿每一程都有星光相伴 ✨`
+				];
+				const tip = wishes[this.newYearBurstKey % wishes.length];
+				uni.showToast({ title: tip, icon: 'none', duration: 2400 });
 			},
 			runIndexOnShowWork() {
 			this.updateDateText();
+			this.isNewYear = isNewYearSeason();
+			this.newYearNum = getNewYearNumber();
+			if (this.isNewYear && !this.showLaunchReveal && !this._playedOpeningNewYear) {
+				this._playedOpeningNewYear = true;
+				setTimeout(() => { this.newYearBurstKey += 1; }, 350);
+			}
 
 			// #ifdef APP-PLUS
 			try {
@@ -4486,6 +4518,44 @@
 		font-size: 12px;
 		color: #525B68;
 		margin-top: 2px;
+	}
+
+	.nav-right-group {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-shrink: 0;
+	}
+
+	.ny-festive-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 28px;
+		padding: 0 10px;
+		border-radius: 999px;
+		background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+		border: 1px solid rgba(217, 119, 6, 0.24);
+		box-shadow: 0 2px 8px rgba(217, 119, 6, 0.12);
+	}
+
+	.ny-festive-pill:active {
+		transform: scale(0.95);
+		opacity: 0.85;
+	}
+
+	.ny-pill-star {
+		font-size: 11px;
+		color: #D97706;
+		line-height: 1;
+	}
+
+	.ny-pill-txt {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: #92400E;
+		letter-spacing: 0.2px;
+		white-space: nowrap;
 	}
 
 	.nav-right-btn {

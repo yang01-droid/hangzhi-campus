@@ -1,7 +1,7 @@
 /**
  * utils/campusMapData.js
  * 重庆航天职业技术学院 · 两江校区 3K 昼夜校园地图数据与校内步行导航引擎
- * 来源：Blender Cycles v4.0.0 电影级建筑细节典藏版（21 点位 / 39 节点 44 边实景全路网）
+ * 来源：Blender Cycles v5.0.1 写实建筑摄影级大重构版（22 点位 / 40 节点 45 边实景全路网）
  */
 
 export const CAMPUS_MAP_META = {
@@ -9,14 +9,14 @@ export const CAMPUS_MAP_META = {
 	campusName: '重庆航天职业技术学院 · 两江校区',
 	shortCampusName: '两江校区',
 	address: '重庆市两江新区两江大道1000号',
-	version: '4.0.0',
+	version: '5.0.1',
 	imageWidth: 3072,
 	imageHeight: 3072,
 	// 实景 3072px 画幅对应的地面大致跨度（米），用于估算校园步行距离
 	worldSpanMeters: 1120,
 	theme: {
-		dayBg: '#D5D7D7',
-		nightBg: '#010206',
+		dayBg: '#647B54',
+		nightBg: '#000206',
 		primaryBlue: '#184A8C',
 		accentBlue: '#2563EB',
 		obsidian: '#111827'
@@ -48,18 +48,18 @@ export const CAMPUS_POIS = [
 		category: 'library',
 		x: 0.5043,
 		y: 0.4674,
-		aliases: ['崇德楼', '崇德楼兼图书馆', '图书馆', '校史馆', 'D1', 'D栋', '教学楼', '崇德'],
+		aliases: ['崇德楼', '崇德楼兼图书馆', '图书馆', '校史馆', '教学楼', '崇德'],
 		desc: '两江校区核心综合教学楼，一楼含图书馆与校史馆，门前为黑白棋盘格广场。'
 	},
 	{
 		id: 'jingji_teaching',
-		name: '精技楼',
-		shortName: '精技楼',
+		name: '精技楼（D1）',
+		shortName: '精技楼(D1)',
 		category: 'teaching',
 		x: 0.4834,
 		y: 0.5933,
-		aliases: ['精技楼', 'D2', 'D3', 'D1204', 'D1306', 'D栋', 'D', 'B2', 'B3', 'B2103', 'B2205', 'B3302', 'A302', '实训楼', '教学楼', '精技楼报告厅', '精技楼下'],
-		desc: '方形与弧形双天井核心教学与专业实训大楼，内设报告厅、智慧教室与实训中心。'
+		aliases: ['精技楼', '精技楼（D1）', 'D1', 'D1204', 'D1306', 'D栋', 'D', 'D2', 'D3', 'B2', 'B3', 'B2103', 'B2205', 'B3302', 'A302', '实训楼', '教学楼', '精技楼报告厅', '精技楼下'],
+		desc: 'D1 教学实训中心（方形与弧形双天井），内设报告厅、智慧教室与专业实训室。'
 	},
 	{
 		id: 'tuanjie_square',
@@ -76,10 +76,10 @@ export const CAMPUS_POIS = [
 		name: '歼击机雕塑（航天广场）',
 		shortName: '歼击机雕塑',
 		category: 'landmark',
-		x: 0.4982,
-		y: 0.4074,
+		x: 0.5115,
+		y: 0.3907,
 		aliases: ['飞机', '战机', '歼击机', '战斗机', '飞机雕塑', '航模广场', '航天广场'],
-		desc: '位于崇德楼东北草坪与快递驿站岔路口的银色实机战机地标雕塑。'
+		desc: '位于崇德楼东北三角草坪内的银色实机战机地标雕塑。'
 	},
 	{
 		id: 'canteen_center',
@@ -87,7 +87,7 @@ export const CAMPUS_POIS = [
 		shortName: '学生食堂',
 		category: 'canteen',
 		x: 0.6496,
-		y: 0.4883,
+		y: 0.4884,
 		aliases: ['食堂', '学生食堂', '一食堂', '二食堂', '生活中心', '航天餐厅', '大姨烧肉饭', '一之螺'],
 		desc: '弧形水平百叶现代学生餐饮中心，内含航天星环中庭与多层风味窗口。'
 	},
@@ -107,49 +107,49 @@ export const CAMPUS_POIS = [
 		shortName: '天宫楼',
 		category: 'dorm',
 		x: 0.7672,
-		y: 0.6089,
+		y: 0.6088,
 		aliases: ['天宫楼', '天宫宿舍', '天宫', '2号楼', '宿舍', '学生公寓'],
 		desc: '位于食堂南侧、小操场西南的 U 型 6 层学生公寓组团，东翼底层设架空穿堂通道直连东侧道路。'
 	},
 	{
 		id: 'dorm_tianzhou',
-		name: '天舟楼',
-		shortName: '天舟楼',
+		name: '天宫楼（西栋）',
+		shortName: '天宫楼(西)',
 		category: 'dorm',
 		x: 0.6573,
-		y: 0.5962,
-		aliases: ['天舟楼', '天舟宿舍', '天舟', '宿舍'],
-		desc: '位于天宫楼西侧、紧邻中央环道的 L 型现代学生宿舍楼。'
+		y: 0.5961,
+		aliases: ['天宫楼西栋', '天宫楼（西栋）', '天宫西栋', '天宫宿舍', '2号楼', '宿舍'],
+		desc: '位于天宫楼西侧、紧邻中央主环道的 L 型学生宿舍楼。'
 	},
 	{
 		id: 'dorm_shenzhou',
-		name: '神舟宿舍',
-		shortName: '神舟宿舍',
+		name: '神舟楼',
+		shortName: '神舟楼',
 		category: 'dorm',
 		x: 0.8726,
 		y: 0.5359,
-		aliases: ['神舟宿舍', '神舟楼', '神舟', '东区宿舍'],
-		desc: '位于小操场东侧、紧邻后门的大型现代庭院式学生宿舍群。'
+		aliases: ['神舟楼', '神舟宿舍', '神舟', '东区宿舍'],
+		desc: '位于小操场东侧、紧邻后门的大型朝东敞开庭院式学生宿舍群。'
 	},
 	{
 		id: 'dorm_female',
-		name: '女生宿舍',
-		shortName: '女生宿舍',
+		name: '揽月楼',
+		shortName: '揽月楼',
 		category: 'dorm',
 		x: 0.6137,
 		y: 0.6717,
-		aliases: ['女生宿舍', '女寝', '揽月楼', '南区女生宿舍'],
-		desc: '紧邻精技楼东南侧与天宫宿舍西侧的 U 型女生公寓组团。'
+		aliases: ['揽月楼', '女生宿舍', '女寝', '南区女生宿舍'],
+		desc: '紧邻精技楼（D1）东南侧的 U 型学生公寓（女生宿舍）。'
 	},
 	{
 		id: 'dorm_male',
-		name: '男生宿舍（建设完善中）',
-		shortName: '男生宿舍',
+		name: '天舟楼',
+		shortName: '天舟楼',
 		category: 'dorm',
 		x: 0.4802,
 		y: 0.7851,
-		aliases: ['男生宿舍', '男寝', '南区男生宿舍'],
-		desc: '位于航骏路南侧组团的男生宿舍楼（主体已修、周边配套持续完善中）。'
+		aliases: ['天舟楼', '天舟宿舍', '天舟', '男生宿舍', '男寝', '南区男生宿舍'],
+		desc: '位于航骏路南侧、揽月人行天桥对面的学生公寓（男生宿舍，周边配套持续完善中）。'
 	},
 	{
 		id: 'express_station',
@@ -177,7 +177,7 @@ export const CAMPUS_POIS = [
 		shortName: '篮球场',
 		category: 'sports',
 		x: 0.389,
-		y: 0.3101,
+		y: 0.3102,
 		aliases: ['篮球场', '室外篮球场', '球场'],
 		desc: '大操场东侧 9 片竖向标准室外篮球场（含右翼 2 片拓展球场）。'
 	},
@@ -209,7 +209,7 @@ export const CAMPUS_POIS = [
 		x: 0.736,
 		y: 0.507,
 		aliases: ['小操场', '东操场', '第二运动场'],
-		desc: '位于食堂与神舟宿舍之间的塑胶跑道小操场，东侧配有白色钢桁架主席台与高杆照明。'
+		desc: '位于食堂与神舟楼之间的塑胶跑道小操场，东侧配有白色钢桁架主席台与高杆照明。'
 	},
 	{
 		id: 'main_gate_nw',
@@ -229,7 +229,17 @@ export const CAMPUS_POIS = [
 		x: 0.9466,
 		y: 0.5115,
 		aliases: ['后门', '东门'],
-		desc: '位于神舟宿舍东侧的校园后门出入口。'
+		desc: '位于神舟楼东侧的校园后门出入口。'
+	},
+	{
+		id: 'gate_northeast',
+		name: '东北门（旭飞路门）',
+		shortName: '东北门',
+		category: 'gate',
+		x: 0.5126,
+		y: 0.3184,
+		aliases: ['东北门', '旭飞路门', '驿站门', '北门', '侧门', '东侧门'],
+		desc: '位于排球场东侧、快递驿站南侧的校门出入口，连通旭飞路与校内运动区。'
 	},
 	{
 		id: 'metro_tongzilin',
@@ -249,7 +259,7 @@ export const CAMPUS_POIS = [
 		x: 0.4877,
 		y: 0.736,
 		aliases: ['揽月楼跨路桥', '天桥', '人行天桥', '跨路桥', '揽月桥', '航骏路天桥'],
-		desc: '横跨航骏路的标志性校园人行天桥，直连男生宿舍与精技楼、女生宿舍区。'
+		desc: '横跨航骏路的标志性校园人行天桥，直连天舟楼（男生宿舍）与精技楼（D1）、揽月楼。'
 	}
 ];
 
@@ -269,6 +279,7 @@ export const CAMPUS_PATHS = {
 		n_bridge_mid: { x: 0.4877, y: 0.7429 },
 		n_male_dorm: { x: 0.443, y: 0.7834 },
 		n_volleyball: { x: 0.5081, y: 0.3296 },
+		n_gate_ne: { x: 0.5136, y: 0.3215 },
 		n_express: { x: 0.4826, y: 0.2959 },
 		n_cd_jj_mid: { x: 0.5449, y: 0.5573 },
 		n_cd_jj_w: { x: 0.4867, y: 0.5472 },
@@ -309,6 +320,7 @@ export const CAMPUS_PATHS = {
 		['n_bridge_ne', 'n_bridge_mid'],
 		['n_bridge_mid', 'n_male_dorm'],
 		['n_spine_jet', 'n_volleyball'],
+		['n_volleyball', 'n_gate_ne'],
 		['n_volleyball', 'n_express'],
 		['n_spine_cross', 'n_cd_jj_mid'],
 		['n_cd_jj_mid', 'n_cd_jj_w'],
@@ -345,12 +357,13 @@ export const CAMPUS_PATHS = {
 
 export const QUICK_START_IDS = [
 	'main_gate_nw',
+	'gate_northeast',
 	'metro_tongzilin',
 	'chongde_lib',
 	'jingji_teaching',
 	'canteen_center',
 	'dorm_tiangong',
-	'dorm_tianzhou',
+	'dorm_female',
 	'dorm_male',
 	'express_station'
 ];
@@ -365,7 +378,7 @@ export function getPoiById(id) {
 }
 
 /**
- * 智能匹配任意建筑名、教室号（如 D1204 / 实训楼A302 / B2103）或驿站/地标名
+ * 智能匹配任意建筑名、教室号（如 D1 / D1204 / 实训楼A302 / B2103）或驿站/地标名
  */
 export function matchCampusPoi(rawQuery) {
 	const q = String(rawQuery || '').replace(/^@+/, '').trim();
@@ -408,7 +421,7 @@ export function matchCampusPoi(rawQuery) {
 	if (bestPoi) return bestPoi;
 
 	// 3. 教室字母前缀与高频关键词兜底
-	if (/^[abd]\d{3,4}/i.test(q)) {
+	if (/^[abd]\d{1,4}/i.test(q)) {
 		return getPoiById('jingji_teaching');
 	}
 	if (/驿站|快递|菜鸟|丰巢|多多/.test(q)) {
@@ -426,8 +439,11 @@ export function matchCampusPoi(rawQuery) {
 	if (/超市|打印|洗衣|理发|水果|商业/.test(q)) {
 		return getPoiById('campus_shops');
 	}
-	if (/天舟/.test(q)) {
-		return getPoiById('dorm_tianzhou');
+	if (/揽月/.test(q)) {
+		return getPoiById('dorm_female');
+	}
+	if (/天舟|男寝|男生/.test(q)) {
+		return getPoiById('dorm_male');
 	}
 	if (/操场|田径|体育|球场/.test(q)) {
 		return getPoiById('main_stadium');

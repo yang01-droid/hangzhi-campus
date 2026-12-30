@@ -1,5 +1,5 @@
 <template>
-	<view class="map-page" :class="{ 'is-night': isNight }" :style="{ background: isNight ? '#010208' : 'linear-gradient(180deg, #C3CFC8 0%, #D5D7D7 48%, #D5D7D7 100%)' }">
+	<view class="map-page" :class="{ 'is-night': isNight }" :style="{ background: isNight ? 'linear-gradient(180deg, #000206 0%, #000103 100%)' : 'linear-gradient(180deg, #50693D 0%, #647B54 48%, #798A6B 100%)' }">
 		<!-- 全屏交互式 3K 昼夜地图画布 -->
 		<view
 			class="map-viewport"
@@ -158,7 +158,13 @@
 			<view class="ctrl-single" :class="{ 'is-night': isNight, 'active-labels': showAllLabels }" @click="showAllLabels = !showAllLabels">
 				<text class="ctrl-mini-txt" :class="{ 'is-night': isNight }">{{ showAllLabels ? '标' : '简' }}</text>
 			</view>
+			<view v-if="isNewYear" class="ctrl-single ny-map-btn" :class="{ 'is-night': isNight }" @click="fireMapNewYear">
+				<text class="ny-map-ico">✦</text>
+			</view>
 		</view>
+
+		<!-- 元旦跨年限定烟花特效层（仅 12/30–1/3 自动开放） -->
+		<NewYearFX v-if="isNewYear" :burst-key="newYearBurstKey" :theme="isNight ? 'dark' : 'light'" />
 
 		<!-- 底部状态 1：校内步行路线导航卡片 -->
 		<view class="bottom-sheet route-sheet" :class="{ 'is-night': isNight }" v-if="activeRoute">
@@ -285,6 +291,7 @@
 </template>
 
 <script>
+import NewYearFX, { isNewYearSeason, getNewYearNumber } from '@/components/NewYearFX.vue';
 import {
 	CAMPUS_MAP_META,
 	CAMPUS_MAP_CATEGORIES,
@@ -315,6 +322,7 @@ const SWAP_DARK_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="16"
 const SWAP_LIGHT_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>');
 
 export default {
+	components: { NewYearFX },
 	data() {
 		const hr = new Date().getHours();
 		const autoNight = hr >= 19 || hr < 6;
@@ -326,6 +334,10 @@ export default {
 			statusBarHeight: 28,
 			viewportW: 360,
 			viewportH: 780,
+
+			isNewYear: isNewYearSeason(),
+			newYearNum: getNewYearNumber(),
+			newYearBurstKey: 0,
 
 			isNight: autoNight,
 			dayLoaded: false,
@@ -467,6 +479,9 @@ export default {
 		this.syncStatusBarStyle();
 		// 默认居中聚焦校区核心区域 (0.50, 0.50)
 		this.centerAt(0.50, 0.50, this.computeFitScale(), false);
+		if (this.isNewYear) {
+			setTimeout(() => { this.newYearBurstKey += 1; }, 420);
+		}
 
 		// 支持外部页面联动跳转：?poiId=express_station 或 ?query=D1204&from=课表
 		const opts = options || {};
@@ -514,6 +529,15 @@ export default {
 		toggleDayNight() {
 			this.isNight = !this.isNight;
 			this.syncStatusBarStyle();
+		},
+		fireMapNewYear() {
+			this.newYearBurstKey += 1;
+			try { uni.vibrateShort({ type: 'light' }); } catch (e) {}
+			uni.showToast({
+				title: `${this.newYearNum} 元旦快乐 · 两江校区跨年礼花 ✨`,
+				icon: 'none',
+				duration: 2200
+			});
 		},
 		computeFitScale() {
 			const minDim = Math.min(this.viewportW, this.viewportH);
@@ -1409,6 +1433,26 @@ export default {
 
 .ctrl-mini-txt.is-night {
 	color: #93C5FD;
+}
+
+.ny-map-btn {
+	background: linear-gradient(135deg, rgba(255, 251, 235, 0.96) 0%, rgba(254, 243, 199, 0.96) 100%);
+	box-shadow: 0 6px 18px rgba(217, 119, 6, 0.22), 0 0 0 1px rgba(217, 119, 6, 0.28);
+}
+
+.ny-map-btn.is-night {
+	background: linear-gradient(135deg, rgba(30, 41, 59, 0.94) 0%, rgba(51, 37, 18, 0.94) 100%);
+	box-shadow: 0 6px 20px rgba(251, 191, 36, 0.25), 0 0 0 1px rgba(251, 191, 36, 0.35);
+}
+
+.ny-map-ico {
+	font-size: 16px;
+	font-weight: 800;
+	color: #D97706;
+}
+
+.ny-map-btn.is-night .ny-map-ico {
+	color: #FBBF24;
 }
 
 /* ==================== 底部抽屉与概览条 ==================== */
