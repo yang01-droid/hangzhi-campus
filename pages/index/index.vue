@@ -565,13 +565,20 @@
 					<text class="rec-quick-more" @click="selectCategory(3)">全部服务 ›</text>
 				</view>
 				<view class="rec-quick-grid">
-					<view class="rec-quick-pill" @click="navTo('日常请假')">
-						<text class="rec-quick-t">请假与去向</text>
-						<text class="rec-quick-s">日常请假 / 假期</text>
+					<view class="rec-quick-pill rec-quick-map" @click="navTo('校园地图')">
+						<view class="rec-quick-top">
+							<text class="rec-quick-t">校园地图</text>
+							<text class="rec-quick-badge">3D</text>
+						</view>
+						<text class="rec-quick-s">昼夜导览 / 步行路线</text>
 					</view>
 					<view class="rec-quick-pill" @click="navTo('空教室')">
 						<text class="rec-quick-t">空教室查询</text>
 						<text class="rec-quick-s">实时找自习室</text>
+					</view>
+					<view class="rec-quick-pill" @click="navTo('日常请假')">
+						<text class="rec-quick-t">请假与去向</text>
+						<text class="rec-quick-s">日常请假 / 假期</text>
 					</view>
 					<view class="rec-quick-pill" @click="navTo('校历作息')">
 						<text class="rec-quick-t">校历与考试</text>
@@ -583,6 +590,13 @@
 			<!-- 校园直达：极简纯文字细线列表（仅「服务」页展示） -->
 			<view class="open-services" v-if="activeCategory === 'service'">
 				<text class="open-sec-label">校园服务</text>
+				<view class="srv-row" @click="navTo('校园地图')">
+					<view class="srv-left">
+						<text class="srv-name">3D 校园地图</text>
+						<text class="srv-desc">两江校区昼夜实景导览、楼栋检索与步行导航</text>
+					</view>
+					<text class="srv-arrow">›</text>
+				</view>
 				<view class="srv-row" @click="navTo('教务系统')">
 					<view class="srv-left">
 						<text class="srv-name">教务系统</text>
@@ -4099,6 +4113,13 @@
 			},
 
 			async navTo(targetName) {
+				if (targetName === '校园地图') {
+					uni.navigateTo({
+						url: '/pages/campus-map/campus-map',
+						fail: () => uni.showToast({ title: '校园地图打开失败，请重试', icon: 'none' })
+					});
+					return;
+				}
 				if (targetName === '空教室') {
 					uni.navigateTo({ url: '/pages/empty-room/empty-room' });
 					return;
@@ -6781,18 +6802,33 @@
 	}
 
 	.rec-quick-grid {
-		display: flex;
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
 		gap: 10px;
 	}
 
 	.rec-quick-pill {
-		flex: 1;
 		background: #F7F8FA;
 		border-radius: 14px;
-		padding: 13px 10px;
+		padding: 13px 12px;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
+	}
+
+	.rec-quick-top {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.rec-quick-badge {
+		font-size: 9.5px;
+		font-weight: 800;
+		color: #184A8C;
+		background: rgba(24, 74, 140, 0.10);
+		padding: 1px 6px;
+		border-radius: 999px;
 	}
 
 	.rec-quick-pill:active {

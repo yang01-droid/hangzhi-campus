@@ -220,7 +220,7 @@
 						<view class="back-btn" @click="goBack"><text class="back-ico">‹</text></view>
 						<text class="head-title">快递</text>
 					</view>
-					<text class="head-sub">包裹动态与取件码查询</text>
+					<text class="head-sub">包裹动态与取件码查询 · <text class="head-map-link" @click="openStationOnMap('快递驿站')">查看驿站地图 ›</text></text>
 				</view>
 				<view class="head-actions">
 					<view class="head-icon-btn" @click="openAddModal">
@@ -276,6 +276,7 @@
 					<view class="sg-head">
 						<text class="sg-pin">●</text>
 						<text class="sg-name">{{ grp.station }}</text>
+						<text class="sg-map-link" @click.stop="openStationOnMap(grp.station)">地图定位 ›</text>
 					</view>
 
 					<view
@@ -1839,6 +1840,12 @@
 				});
 			},
 
+			openStationOnMap(stationName) {
+				const q = String(stationName || '快递驿站').trim();
+				uni.navigateTo({
+					url: `/pages/campus-map/campus-map?poiId=express_station&query=${encodeURIComponent(q)}&from=${encodeURIComponent('快递取件')}`
+				});
+			},
 			openAddModal() {
 				this.pasteText = '';
 				this.manualCode = '';
@@ -2294,6 +2301,18 @@
 		font-size: 15px;
 		font-weight: 800;
 		color: #0F172A;
+	}
+
+	.sg-map-link {
+		margin-left: auto;
+		font-size: 12px;
+		font-weight: 700;
+		color: #184A8C;
+	}
+
+	.head-map-link {
+		color: #184A8C;
+		font-weight: 700;
 	}
 
 	.pkg-card {

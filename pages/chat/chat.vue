@@ -351,7 +351,6 @@
 									</view>
 
 									<view class="post-head-right" @click.stop>
-										<text class="resolved-post-badge" v-if="p.isResolved">✓ {{ resolvedBadgeText(p.tag) }}</text>
 										<text class="post-tag-pill" :class="postTagClass(p.tag)">{{ p.tag }}</text>
 										<view class="post-more-btn" @click="openPostMoreSheet(p)">
 											<image class="post-more-ico" :src="moreSvg" mode="aspectFit"></image>
@@ -359,8 +358,14 @@
 									</view>
 								</view>
 
-								<text class="post-title" :class="{ 'is-resolved': p.isResolved }" v-if="p.title">{{ p.title }}</text>
-								<text class="post-content" v-if="p.content">{{ p.content }}</text>
+								<view class="post-title" :class="{ 'is-resolved': p.isResolved }" v-if="p.title">
+									<text class="resolved-inline-badge" v-if="p.isResolved">✓ {{ resolvedBadgeText(p.tag) }}</text>
+									<text>{{ p.title }}</text>
+								</view>
+								<view class="post-content" :class="{ 'is-resolved': p.isResolved }" v-if="p.content">
+									<text class="resolved-inline-badge" v-if="p.isResolved && !p.title">✓ {{ resolvedBadgeText(p.tag) }}</text>
+									<text>{{ p.content }}</text>
+								</view>
 
 								<!-- 帖子配图网格（1 图大图，2~4 图整齐宫格，点击全屏预览） -->
 								<view
@@ -403,7 +408,7 @@
 									</view>
 									<view
 										class="post-act pill dm-pill"
-										v-if="!p.isOwn && p.stuId && p.stuId !== selfStuId"
+										v-if="!p.isOwn && !p.isResolved && p.stuId && p.stuId !== selfStuId"
 										@click="startDmWithUser(p.stuId, p.userName || p.displayName)"
 									>
 										<image class="post-act-ico" :src="dmDarkIcoSvg" mode="aspectFit"></image>
@@ -862,13 +867,18 @@
 								</view>
 							</view>
 							<view class="post-head-right">
-								<text class="resolved-post-badge" v-if="detailPost.isResolved">✓ {{ resolvedBadgeText(detailPost.tag) }}</text>
 								<text class="post-tag-pill" :class="postTagClass(detailPost.tag)">{{ detailPost.tag }}</text>
 							</view>
 						</view>
 
-						<text class="post-title" v-if="detailPost.title">{{ detailPost.title }}</text>
-						<text class="post-content detail-content" v-if="detailPost.content">{{ detailPost.content }}</text>
+						<view class="post-title" :class="{ 'is-resolved': detailPost.isResolved }" v-if="detailPost.title">
+							<text class="resolved-inline-badge" v-if="detailPost.isResolved">✓ {{ resolvedBadgeText(detailPost.tag) }}</text>
+							<text>{{ detailPost.title }}</text>
+						</view>
+						<view class="post-content detail-content" :class="{ 'is-resolved': detailPost.isResolved }" v-if="detailPost.content">
+							<text class="resolved-inline-badge" v-if="detailPost.isResolved && !detailPost.title">✓ {{ resolvedBadgeText(detailPost.tag) }}</text>
+							<text>{{ detailPost.content }}</text>
+						</view>
 
 						<view
 							class="post-img-grid"
@@ -6652,20 +6662,27 @@
 		background-color: #F3F4F6;
 	}
 
-	/* 已解决 / 已出 / 已找回 状态徽标 + 互动提醒抽屉 */
-	.resolved-post-badge {
-		font-size: 10.5px;
+	/* 已解决 / 已出 / 已找回 标题前置行内微章 */
+	.resolved-inline-badge {
+		display: inline-block;
+		vertical-align: 1.5px;
+		margin-right: 6px;
+		font-size: 11px;
 		font-weight: 700;
 		color: #059669;
 		background-color: #ECFDF5;
-		border: 1px solid rgba(5, 150, 105, 0.18);
-		padding: 2.5px 8px;
-		border-radius: 999px;
-		flex-shrink: 0;
+		border: 1px solid rgba(5, 150, 105, 0.22);
+		padding: 1px 7px;
+		border-radius: 6px;
+		line-height: 1.45;
 	}
 
 	.post-title.is-resolved {
-		color: #6B7280;
+		color: #64748B;
+	}
+
+	.post-content.is-resolved {
+		color: #64748B;
 	}
 
 	.notif-sheet {

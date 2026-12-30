@@ -205,6 +205,17 @@
 			}
 		},
 		{
+			"path": "pages/campus-map/campus-map",
+			"style": {
+				"navigationBarTitleText": "校园地图",
+				"navigationStyle": "custom",
+				"navigationBarTextStyle": "black",
+				"app-plus": {
+					"bounce": "none"
+				}
+			}
+		},
+		{
 			"path": "pages/xg-leave/xg-leave",
 			"style": {
 				"navigationBarTitleText": "请假与去向",

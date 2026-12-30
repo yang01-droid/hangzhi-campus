@@ -327,7 +327,10 @@
 					</view>
 					<view class="flex-row">
 						<view class="f-item half">
-							<text class="f-label">教室</text>
+							<view class="f-label-row">
+								<text class="f-label">教室</text>
+								<text class="f-map-link" v-if="editingCourse.cdmc" @click="locateCourseOnMap">地图定位 ›</text>
+							</view>
 							<input type="text" v-model="editingCourse.cdmc" class="f-input" />
 						</view>
 						<view class="f-item half">
@@ -1165,6 +1168,15 @@
 				this.editingCourse = null;
 			},
 
+			locateCourseOnMap() {
+				const room = String((this.editingCourse && this.editingCourse.cdmc) || '').trim();
+				if (!room) return;
+				this.closeCourseModal();
+				uni.navigateTo({
+					url: `/pages/campus-map/campus-map?query=${encodeURIComponent(room)}&from=${encodeURIComponent('课表')}`
+				});
+			},
+
 			saveCourseEdit() {
 				this.customColors[this.editingCourse.kcmc] = this.editingCourse.bgColor;
 				uni.setStorageSync('customColors', this.customColors);
@@ -1987,6 +1999,18 @@
 		font-size: 12px;
 		color: #6B7280;
 		font-weight: 500;
+	}
+
+	.f-label-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.f-map-link {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: #184A8C;
 	}
 
 	.f-input {

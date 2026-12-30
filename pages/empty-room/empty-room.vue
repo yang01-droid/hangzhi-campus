@@ -78,7 +78,10 @@
 				<view class="bld-card" v-for="grp in groupedRooms" :key="grp.building">
 					<view class="bld-head">
 						<text class="bld-name">{{ grp.building }}</text>
-						<text class="bld-count">{{ grp.rooms.length }} 间</text>
+						<view class="bld-head-right">
+							<text class="bld-map-btn" @tap="locateBuildingOnMap(grp.building)">地图 ›</text>
+							<text class="bld-count">{{ grp.rooms.length }} 间</text>
+						</view>
 					</view>
 					<view class="room-grid">
 						<view class="room-chip" v-for="r in grp.rooms" :key="r.cdbh || r.cdmc">
@@ -163,6 +166,12 @@ export default {
 	methods: {
 		goBack() {
 			uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/index/index' }) });
+		},
+		locateBuildingOnMap(buildingName) {
+			const q = String(buildingName || '').trim();
+			uni.navigateTo({
+				url: `/pages/campus-map/campus-map?query=${encodeURIComponent(q)}&from=${encodeURIComponent('空教室')}`
+			});
 		},
 		initDefaultWeekAndSlot() {
 			try {
@@ -418,6 +427,8 @@ export default {
 	border: 1px solid #EEF2F6;
 }
 .bld-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16rpx; }
+.bld-head-right { display: flex; align-items: center; gap: 12rpx; }
+.bld-map-btn { font-size: 22rpx; font-weight: 700; color: #2563EB; background: rgba(37, 99, 235, 0.08); padding: 4rpx 14rpx; border-radius: 999rpx; }
 .bld-name { font-size: 29rpx; font-weight: 700; color: #0F172A; }
 .bld-count { font-size: 22rpx; font-weight: 600; color: #184A8C; background: rgba(24, 74, 140, 0.08); padding: 4rpx 14rpx; border-radius: 999rpx; }
 
