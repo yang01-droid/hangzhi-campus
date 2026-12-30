@@ -43,13 +43,13 @@ export const CAMPUS_MAP_CATEGORIES = [
 export const CAMPUS_POIS = [
 	{
 		id: 'chongde_lib',
-		name: '崇德楼（图书馆 / 校史馆）',
-		shortName: '崇德楼·图书馆',
+		name: '崇德楼（D2 · 图书馆 / 校史馆）',
+		shortName: '崇德楼(D2)',
 		category: 'library',
 		x: 0.5043,
 		y: 0.4674,
-		aliases: ['崇德楼', '崇德楼兼图书馆', '图书馆', '校史馆', '教学楼', '崇德'],
-		desc: '两江校区核心综合教学楼，一楼含图书馆与校史馆，门前为黑白棋盘格广场。'
+		aliases: ['崇德楼', '崇德楼（D2）', '崇德楼兼图书馆', '图书馆', '校史馆', 'D2', 'D2栋', '教学楼', '崇德'],
+		desc: 'D2 综合教学楼，一楼含图书馆与校史馆，门前为黑白棋盘格广场。'
 	},
 	{
 		id: 'jingji_teaching',
@@ -58,7 +58,7 @@ export const CAMPUS_POIS = [
 		category: 'teaching',
 		x: 0.4834,
 		y: 0.5933,
-		aliases: ['精技楼', '精技楼（D1）', 'D1', 'D1204', 'D1306', 'D栋', 'D', 'D2', 'D3', 'B2', 'B3', 'B2103', 'B2205', 'B3302', 'A302', '实训楼', '教学楼', '精技楼报告厅', '精技楼下'],
+		aliases: ['精技楼', '精技楼（D1）', 'D1', 'D1栋', 'D1204', 'D1306', 'D栋', 'D3', 'B2', 'B3', 'B2103', 'B2205', 'B3302', 'A302', '实训楼', '教学楼', '精技楼报告厅', '精技楼下'],
 		desc: 'D1 教学实训中心（方形与弧形双天井），内设报告厅、智慧教室与专业实训室。'
 	},
 	{
@@ -384,6 +384,14 @@ export function matchCampusPoi(rawQuery) {
 	const q = String(rawQuery || '').replace(/^@+/, '').trim();
 	if (!q) return null;
 	const qLow = q.toLowerCase();
+
+	// 0. 优先按两江校区精确楼号前缀匹配：D1 开头 -> 精技楼(D1)，D2 开头 -> 崇德楼(D2)
+	if (/(?:^|[^a-z0-9])d1(?:$|[\d\-栋楼室\s）)])/i.test(q)) {
+		return getPoiById('jingji_teaching');
+	}
+	if (/(?:^|[^a-z0-9])d2(?:$|[\d\-栋楼室\s）)])/i.test(q)) {
+		return getPoiById('chongde_lib');
+	}
 
 	// 1. 精确匹配 ID / 名称 / 别名
 	for (const p of CAMPUS_POIS) {

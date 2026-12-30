@@ -84,7 +84,7 @@
 						class="search-input"
 						:class="{ 'is-night': isNight }"
 						v-model="searchQuery"
-						placeholder="搜楼栋、教室(D1204)、驿站…"
+						placeholder="搜楼栋、教室(D1/D2)、驿站…"
 						:placeholder-style="isNight ? 'color:#64748B' : 'color:#94A3B8'"
 						confirm-type="search"
 						@focus="searchFocused = true"
