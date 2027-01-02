@@ -358,6 +358,8 @@
 		adminUnmuteChat,
 		clearAdminCredential,
 		getAdminCredential,
+		getCachedUsageStats,
+		getSavedAdminToken,
 		isCloudConfigured,
 		saveAdminSession,
 		saveAdminToken
@@ -398,7 +400,9 @@
 			};
 		},
 		onLoad() {
-			if (getAdminCredential()) this.verifyAndEnter();
+			const st = getCachedUsageStats();
+			const canAutoEnter = (st && st.adminRole === 'super') || !!getSavedAdminToken();
+			if (canAutoEnter && getAdminCredential()) this.verifyAndEnter();
 		},
 		methods: {
 			goBack() {
@@ -406,7 +410,9 @@
 			},
 			async verifyAndEnter() {
 				const typed = (this.adminTokenInput || '').trim();
-				const token = typed || getAdminCredential();
+				const st = getCachedUsageStats();
+				const canAuto = (st && st.adminRole === 'super') || !!getSavedAdminToken();
+				const token = typed || (canAuto ? getAdminCredential() : '');
 				if (!token) return uni.showToast({ title: '请输入管理员密钥', icon: 'none' });
 				this.isLoading = true;
 				try {

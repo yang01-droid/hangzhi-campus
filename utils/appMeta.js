@@ -284,9 +284,11 @@ export async function checkAppUpdate(force = false) {
 	}
 
 	try {
+		const deviceId = getOrCreateAnonDeviceId();
 		const res = await uni.request({
-			url: `${base}/api/v1/app/version?v=${encodeURIComponent(cur.version)}&vc=${cur.versionCode}&_t=${Date.now()}`,
+			url: `${base}/api/v1/app/version?v=${encodeURIComponent(cur.version)}&vc=${cur.versionCode}&deviceId=${encodeURIComponent(deviceId)}&_t=${Date.now()}`,
 			method: 'GET',
+			header: { 'X-Device-Id': deviceId },
 			timeout: 8000
 		});
 		const body = parseJsonBody(res && res.data);

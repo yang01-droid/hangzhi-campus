@@ -286,7 +286,7 @@
 								{{ pinnedBillItem ? (pinnedBillIndex + 1) + '/' + billDetails.length : '总' }}
 							</text>
 						</view>
-						<text class="sp-refresh" @click.stop="fetchWaterAndElecBill">刷新</text>
+						<text class="sp-refresh" @click.stop="fetchWaterAndElecBill(0, true)">{{ isFetchingBillUi ? '查询中...' : '刷新' }}</text>
 					</view>
 
 					<view class="sp-main">
@@ -296,10 +296,11 @@
 						</view>
 						<view id="pay-action-btn" class="sp-pill-btn" :class="{ 'sp-btn-idle': !hasDebt && billAmount !== '去绑定' }" @click.stop="handleBillAction($event, true)">
 							<text class="sp-pill-text" :class="{ 'sp-text-idle': !hasDebt && billAmount !== '去绑定' }">
-								{{ billAmount === '去绑定' ? '绑定宿舍' : (hasDebt ? (pinnedBillItem ? '缴此批次' : '立即缴费') : '无需缴费') }}
+								{{ billAmount === '去绑定' ? '绑定宿舍' : (billAmount === '财务维护中' || billAmount === '查询失败' || billAmount === '网络异常' ? '重试查询' : (hasDebt ? (pinnedBillItem ? '缴此批次' : '立即缴费') : '无需缴费')) }}
 							</text>
 						</view>
 					</view>
+					<text class="sp-status-hint" v-if="billStatusHint">{{ billStatusHint }}</text>
 
 					<view class="sp-debt" v-if="hasDebt">
 						<swiper
@@ -1118,6 +1119,8 @@
 				showerTimer: null,
 				billAmount: '--',
 				billDetails: [],
+				isFetchingBillUi: false,
+				billStatusHint: '',
 				pinnedBillIndex: -1,
 				isBillFlipping: false,
 				outgoingBillCard: null,
@@ -1422,7 +1425,7 @@
 				return (this.xgJudgeList && this.xgJudgeList.length > 0) ? this.xgJudgeList[0] : null;
 			},
 			showBillUnit() {
-				return !['--', '同步中', '去绑定', '被拒绝', '网络异常', '查询失败'].includes(this.billAmount);
+				return /^\d+(\.\d+)?$/.test(String(this.billAmount || '').trim());
 			},
 			uiInClass() {
 				if (this.heroPreviewMode === 'inclass') return true;
@@ -2484,6 +2487,8 @@
 				if (this._justLongPressedBill && !fromBtn) return;
 				if (this.billAmount === '去绑定') {
 					this.openBindModal();
+				} else if (this.billAmount === '财务维护中' || this.billAmount === '查询失败' || this.billAmount === '网络异常') {
+					this.fetchWaterAndElecBill(0, true);
 				} else if (this.billDetails && this.billDetails.length > 0) {
 					this.selectedBatchIndex = this.pinnedBillIndex >= 0 && this.pinnedBillIndex < this.billDetails.length ? this.pinnedBillIndex : 0;
 					this.openPayDialog(e, fromBtn);
@@ -3043,7 +3048,7 @@
 				}
 			},
 
-			async fetchWaterAndElecBill(retryCount = 0) {
+			async fetchWaterAndElecBill(retryCount = 0, isManual = false) {
 				if (isDemoAccount()) {
 					const billCache = uni.getStorageSync('billCache');
 					if (billCache) {
@@ -3053,7 +3058,10 @@
 					return;
 				}
 				if (this._isFetchingBill) return;
+				const retries = typeof retryCount === 'number' ? retryCount : 0;
+				const manual = !!isManual;
 				this._isFetchingBill = true;
+				this.isFetchingBillUi = true;
 
 				const cwUrl = 'http://cw.cqepc.cn:9001/aAppPage/index.aspx?type=1';
 				const targetRoomId = uni.getStorageSync('myDormRoom') || '';
@@ -3063,14 +3071,16 @@
 					this.dormRoom = '';
 					this.billAmount = this._isGhostRunning ? '同步中' : '去绑定';
 					this.billDetails = [];
+					this.billStatusHint = '';
 					this._isFetchingBill = false;
+					this.isFetchingBillUi = false;
 					return;
 				}
 
 				const hadValidBill = this.showBillUnit && this.billAmount !== '--';
 				const scheduleRetryOrFail = (msg = '查询失败') => {
-					if (retryCount < 1) {
-						setTimeout(() => { this.fetchWaterAndElecBill(retryCount + 1); }, 600);
+					if (retries < 1) {
+						setTimeout(() => { this.fetchWaterAndElecBill(retries + 1, manual); }, 600);
 					} else if (!hadValidBill) {
 						this.billAmount = msg;
 					}
@@ -3080,10 +3090,15 @@
 					if (!hadValidBill) this.billAmount = '--';
 					this.dormRoom = targetRoomId;
 
-					// 优化 1：优先纯 HTTP 直取 RSATemp / RandomStr / Cookie（零 WebView，~0.3s）；失败则自动降级回隐藏 WebView
+					// 优化 1：优先纯 HTTP 直取 RSATemp / RandomStr / Cookie（零 WebView，~0.3s）；若端口不可达直接快速失败，不再干等 WebView
+					let httpUnreachable = false;
 					let spyData = await (async () => {
 						try {
-							const pageRes = await uni.request({ url: cwUrl, method: 'GET', timeout: 8000 });
+							const pageRes = await uni.request({ url: cwUrl, method: 'GET', timeout: 6000 });
+							if (!pageRes || (pageRes.statusCode && pageRes.statusCode >= 500)) {
+								httpUnreachable = true;
+								return null;
+							}
 							const html = typeof pageRes.data === 'string' ? pageRes.data : '';
 							const rsaMatch = html.match(/id=["']RSATemp["'][^>]*value=["']([^"']+)["']/i) || html.match(/value=["']([^"']+)["'][^>]*id=["']RSATemp["']/i);
 							const rndMatch = html.match(/id=["']RandomStr["'][^>]*value=["']([^"']+)["']/i) || html.match(/value=["']([^"']+)["'][^>]*id=["']RandomStr["']/i);
@@ -3093,9 +3108,29 @@
 							if (rsaMatch && rsaMatch[1] && rndMatch && rndMatch[1] && cookieStr) {
 								return { rsa: rsaMatch[1], random: rndMatch[1], cookie: cookieStr };
 							}
-						} catch (e) {}
+						} catch (e) {
+							httpUnreachable = true;
+						}
 						return null;
 					})();
+
+					if (!spyData && httpUnreachable) {
+						const nightHint = isNightMaintenanceWindow() ? '学校财务系统夜间维护/暂未开放' : '学校财务系统暂不可连接';
+						if (!hadValidBill) {
+							this.billAmount = '财务维护中';
+							this.billStatusHint = `${nightHint}，请稍后再试`;
+						} else {
+							this.billStatusHint = `${nightHint}，当前显示上次缓存`;
+						}
+						if (manual) {
+							uni.showToast({
+								title: hadValidBill ? `${nightHint}，已保留上次账单` : `${nightHint}，请稍后再试`,
+								icon: 'none',
+								duration: 2400
+							});
+						}
+						return;
+					}
 
 					if (!spyData) {
 						spyData = await new Promise((resolve) => {
@@ -3224,16 +3259,19 @@
 							this.billDetails = [];
 						}
 						this.lastFetchBillTime = Date.now();
+						this.billStatusHint = '';
 						uni.setStorageSync('billCache', { room: targetRoomId, amount: totalDebt, details: this.billDetails });
 					} else {
 						this.billAmount = '0.00';
 						this.billDetails = [];
+						this.billStatusHint = '';
 						uni.setStorageSync('billCache', { room: targetRoomId, amount: '0.00', details: [] });
 					}
 				} catch (error) {
 					scheduleRetryOrFail('网络异常');
 				} finally {
 					this._isFetchingBill = false;
+					this.isFetchingBillUi = false;
 				}
 			},
 
@@ -5866,6 +5904,14 @@
 		padding: 2px 8px;
 		border-radius: 999px;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.sp-status-hint {
+		display: block;
+		margin-top: 8px;
+		font-size: 11px;
+		color: #6B7280;
+		line-height: 1.4;
 	}
 
 	.sp-batch-tag.tag-total {

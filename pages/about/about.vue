@@ -18,7 +18,7 @@
 					<text class="ver-pill" @click="onVersionTap">v{{ currentVersion }}</text>
 					<text class="update-pill" v-if="updateInfo && updateInfo.hasUpdate">可更新至 v{{ updateInfo.version }}</text>
 				</view>
-				<view class="admin-entry" v-if="stats.isAdmin || hasSavedAdmin" @click="openAdminPanel">
+				<view class="admin-entry" v-if="isSuperAdmin" @click="openAdminPanel">
 					<text class="admin-entry-text">管理员控制台 ›</text>
 				</view>
 				<text class="brand-slogan">重庆航天职业技术学院 · 极简校园助手</text>
@@ -99,11 +99,11 @@
 					<text class="info-k">用户协议</text>
 					<text class="info-v">查看 ›</text>
 				</view>
-				<view class="info-row" :class="{ 'no-border': !stats.isAdmin }" @click="openDoc('privacy')">
+				<view class="info-row" :class="{ 'no-border': !isSuperAdmin }" @click="openDoc('privacy')">
 					<text class="info-k">隐私政策</text>
 					<text class="info-v">查看 ›</text>
 				</view>
-				<view class="info-row no-border" v-if="stats.isAdmin" @click="openAdminPanel">
+				<view class="info-row no-border" v-if="isSuperAdmin" @click="openAdminPanel">
 					<text class="info-k">管理员控制台</text>
 					<text class="info-v">封禁管理与推送更新 ›</text>
 				</view>
@@ -119,7 +119,6 @@
 		getCachedUpdateInfo,
 		getCachedUsageStats,
 		getCurrentAppVersion,
-		getAdminCredential,
 		reportAndFetchUsageStats
 	} from '@/utils/appMeta.js';
 
@@ -128,8 +127,7 @@
 			return {
 				currentVersion: '1.0.1',
 				updateInfo: null,
-				stats: { configured: false, totalUsers: null, todayActive: null, isAdmin: false },
-				hasSavedAdmin: false,
+				stats: { configured: false, totalUsers: null, todayActive: null, isAdmin: false, adminRole: '' },
 				isChecking: false,
 				isLoadingStats: false,
 				isDownloading: false,
@@ -138,10 +136,14 @@
 				_verTapTimer: null
 			};
 		},
+		computed: {
+			isSuperAdmin() {
+				return !!(this.stats && this.stats.adminRole === 'super');
+			}
+		},
 		async onLoad() {
 			const ver = await getCurrentAppVersion();
 			this.currentVersion = ver.version;
-			this.hasSavedAdmin = !!getAdminCredential();
 			const cachedUpd = getCachedUpdateInfo();
 			if (cachedUpd) this.updateInfo = cachedUpd;
 			const cachedStats = getCachedUsageStats();
