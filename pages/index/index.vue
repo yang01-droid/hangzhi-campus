@@ -194,12 +194,17 @@
 					<text class="hero-progress-txt">已上 {{ classProgressPct }}% · 距下课 {{ classRemainMins }} 分钟</text>
 				</view>
 
-				<!-- 今日课程原地展开胶囊 -->
-				<view class="hero-today-toggle" v-if="todayCoursesList.length > 0" @click.stop="heroTodayExpanded = !heroTodayExpanded">
-					<text class="hero-today-toggle-txt">今日 {{ todayCoursesList.length }} 节课 · {{ heroTodayExpanded ? '收起 ▴' : '展开全部 ▾' }}</text>
+				<!-- 今日课程原地展开胶囊 + 教室一键 3D 导航 -->
+				<view class="hero-quick-row" v-if="todayCoursesList.length > 0 || uiLocation">
+					<view class="hero-today-toggle" v-if="todayCoursesList.length > 0" @click.stop="heroTodayExpanded = !heroTodayExpanded">
+						<text class="hero-today-toggle-txt">今日 {{ todayCoursesList.length }} 节课 · {{ heroTodayExpanded ? '收起 ▴' : '展开全部 ▾' }}</text>
+					</view>
+					<view class="hero-map-pill" v-if="uiLocation" @click.stop="locateRoomOnMap(uiLocation, '首页课程')">
+						<text class="hero-map-pill-txt">去上课导航 ›</text>
+					</view>
 				</view>
 				<view class="hero-today-list" v-if="heroTodayExpanded && todayCoursesList.length > 0" @click.stop>
-					<view class="hero-today-item" :class="'ht-' + tc.status" v-for="(tc, idx) in todayCoursesList" :key="idx">
+					<view class="hero-today-item" :class="'ht-' + tc.status" v-for="(tc, idx) in todayCoursesList" :key="idx" @click="tc.room && locateRoomOnMap(tc.room, '今日课表')">
 						<view class="ht-time-col">
 							<text class="ht-time">{{ tc.start || ('第' + tc.startSection + '节') }}</text>
 							<text class="ht-time-end" v-if="tc.end">{{ tc.end }}</text>
@@ -211,6 +216,7 @@
 						</view>
 						<text class="ht-badge" v-if="tc.status === 'now'">上课中</text>
 						<text class="ht-badge ht-badge-done" v-else-if="tc.status === 'done'">已上</text>
+						<text class="ht-map-go" v-else-if="tc.room">导航 ›</text>
 					</view>
 				</view>
 			</view>
@@ -226,7 +232,12 @@
 						<text class="ecb-sub">{{ upcomingExams[0].kssj || '时间待定' }}{{ upcomingExams[0].cdmc ? ' · ' + upcomingExams[0].cdmc : '' }}{{ upcomingExams[0].zwh ? ' ' + upcomingExams[0].zwh + '座' : '' }}</text>
 					</view>
 				</view>
-				<text class="ecb-more">{{ upcomingExams.length > 1 ? '共' + upcomingExams.length + '场 ›' : '详情 ›' }}</text>
+				<view class="ecb-right-col">
+					<view class="ecb-map-pill" v-if="upcomingExams[0].cdmc" @click.stop="locateRoomOnMap(upcomingExams[0].cdmc, '期末考场')">
+						<text class="ecb-map-txt">看考场</text>
+					</view>
+					<text class="ecb-more">{{ upcomingExams.length > 1 ? '共' + upcomingExams.length + '场 ›' : '详情 ›' }}</text>
+				</view>
 			</view>
 
 			<!-- 宿舍水电：全页唯一浅灰柔和面板（多批次时支持向上抽起并放到最后面的堆叠切卡动效） -->
@@ -395,10 +406,13 @@
 				</view>
 			</view>
 
-			<!-- 成绩查询：教务/学工成绩接口直连（仅「学业」页展示） -->
+			<!-- 成绩查询：正方教务 N305005 直连 + 学工成绩自动兜底（仅「学业」页展示） -->
 			<view class="open-ledger" v-if="activeCategory === 'study'" @click="openGrades()">
 				<view class="ledger-head">
-					<text class="ledger-title">我的成绩</text>
+					<view class="ledger-title-row">
+						<text class="ledger-title">我的成绩</text>
+						<text class="grade-new-pill" v-if="newGradeKeys.length">{{ newGradeKeys.length }} 门新出分</text>
+					</view>
 					<text class="ledger-action">{{ isLoadingGrades ? '同步中...' : '查看 ›' }}</text>
 				</view>
 				<view class="ledger-cols">
@@ -419,64 +433,7 @@
 					</view>
 				</view>
 				<view class="grade-brief" v-if="grades.length">
-					<text class="grade-brief-text">最近：{{ grades[grades.length - 1].course }} · {{ grades[grades.length - 1].score }}</text>
-				</view>
-			</view>
-
-			<!-- 成绩单弹层 -->
-			<view class="grades-mask" v-if="showGradesModal" @click="showGradesModal = false">
-				<view class="grades-sheet" @click.stop>
-					<view class="grades-sheet-head">
-						<text class="grades-sheet-title">我的成绩</text>
-						<text class="grades-sheet-close" @click="showGradesModal = false">✕</text>
-					</view>
-					<view class="grades-stats">
-						<view class="grades-stat">
-							<text class="grades-stat-num">{{ filteredGradeStats.avg }}</text>
-							<text class="grades-stat-label">平均分</text>
-						</view>
-						<view class="grades-stat">
-							<text class="grades-stat-num">{{ filteredGradeStats.gpa }}</text>
-							<text class="grades-stat-label">估算绩点</text>
-						</view>
-						<view class="grades-stat">
-							<text class="grades-stat-num">{{ filteredGradeStats.total }}</text>
-							<text class="grades-stat-label">已考课程</text>
-						</view>
-						<view class="grades-stat">
-							<text class="grades-stat-num">{{ filteredGradeStats.pass }}</text>
-							<text class="grades-stat-label">及格</text>
-						</view>
-					</view>
-					<scroll-view class="grade-term-bar" scroll-x v-if="gradeTermOptions.length > 2">
-						<view class="grade-term-inner">
-							<view
-								class="grade-term-chip"
-								:class="{ active: selectedGradeTerm === term }"
-								v-for="term in gradeTermOptions"
-								:key="term"
-								@click="selectedGradeTerm = term"
-							>
-								<text class="grade-term-txt">{{ term }}</text>
-							</view>
-						</view>
-					</scroll-view>
-					<scroll-view class="grades-scroll" scroll-y>
-						<view class="grade-row" v-for="(g, i) in filteredGrades" :key="i">
-							<view class="grade-left">
-								<text class="grade-name">{{ g.course }}</text>
-								<text class="grade-meta">{{ g.year }}-{{ g.term }}</text>
-							</view>
-							<view class="grade-right">
-								<text class="grade-tag-exc" v-if="isGradeExcellent(g.score)">优</text>
-								<text class="grade-score" :class="{ 'grade-fail': isGradeFail(g.score), 'grade-exc': isGradeExcellent(g.score) }">{{ g.score }}</text>
-							</view>
-						</view>
-						<view class="grades-empty" v-if="!filteredGrades.length">
-							<text class="grades-empty-text">{{ isLoadingGrades ? '正在同步成绩...' : '暂无成绩数据' }}</text>
-							<text class="grades-retry" v-if="!isLoadingGrades" @click="fetchGrades(true)">点击重试</text>
-						</view>
-					</scroll-view>
+					<text class="grade-brief-text">最近：{{ grades[0].course }} · {{ grades[0].score }}</text>
 				</view>
 			</view>
 
@@ -971,6 +928,74 @@
 			</view>
 		</view>
 
+		<!-- 成绩单弹层（置于顶层节点，避免被底栏与悬浮按钮遮挡） -->
+		<view class="grades-mask" v-if="showGradesModal" @click="closeGradesModal">
+			<view class="grades-sheet" @click.stop>
+				<view class="grades-sheet-head">
+					<view class="grades-head-left">
+						<text class="grades-sheet-title">我的成绩</text>
+						<text class="grades-src-tag" v-if="gradeSource === 'jw'">正方教务直连</text>
+					</view>
+					<view class="grades-head-right">
+						<text class="grades-official-link" @click="openOfficialGradesPage">教务原页 ›</text>
+						<text class="grades-sheet-close" @click="closeGradesModal">✕</text>
+					</view>
+				</view>
+				<view class="grades-stats">
+					<view class="grades-stat">
+						<text class="grades-stat-num">{{ filteredGradeStats.avg }}</text>
+						<text class="grades-stat-label">平均分</text>
+					</view>
+					<view class="grades-stat">
+						<text class="grades-stat-num">{{ filteredGradeStats.gpa }}</text>
+						<text class="grades-stat-label">{{ filteredGradeStats.hasOfficialGpa ? '加权绩点' : '估算绩点' }}</text>
+					</view>
+					<view class="grades-stat">
+						<text class="grades-stat-num">{{ filteredGradeStats.total }}</text>
+						<text class="grades-stat-label">已考课程</text>
+					</view>
+					<view class="grades-stat">
+						<text class="grades-stat-num">{{ filteredGradeStats.pass }}</text>
+						<text class="grades-stat-label">及格</text>
+					</view>
+				</view>
+				<scroll-view class="grade-term-bar" scroll-x :show-scrollbar="false" v-if="gradeTermOptions.length > 2">
+					<view class="grade-term-inner">
+						<view
+							class="grade-term-chip"
+							:class="{ active: selectedGradeTerm === term }"
+							v-for="term in gradeTermOptions"
+							:key="term"
+							@click="selectedGradeTerm = term"
+						>
+							<text class="grade-term-txt">{{ term }}</text>
+						</view>
+					</view>
+				</scroll-view>
+				<scroll-view class="grades-scroll" scroll-y>
+					<view class="grade-row" :class="{ 'is-new': isNewGrade(g) }" v-for="(g, i) in filteredGrades" :key="i">
+						<view class="grade-left">
+							<view class="grade-name-row">
+								<text class="grade-tag-new" v-if="isNewGrade(g)">新出分</text>
+								<text class="grade-name">{{ g.course }}</text>
+							</view>
+							<text class="grade-meta">
+								{{ [g.year, g.term].filter(Boolean).join('-') }}{{ g.credit ? (' · ' + g.credit + '学分') : '' }}{{ g.gpa ? (' · 绩点 ' + g.gpa) : '' }}
+							</text>
+						</view>
+						<view class="grade-right">
+							<text class="grade-tag-exc" v-if="isGradeExcellent(g.score)">优</text>
+							<text class="grade-score" :class="{ 'grade-fail': isGradeFail(g.score), 'grade-exc': isGradeExcellent(g.score) }">{{ g.score }}</text>
+						</view>
+					</view>
+					<view class="grades-empty" v-if="!filteredGrades.length">
+						<text class="grades-empty-text">{{ isLoadingGrades ? '正在同步正方教务成绩...' : '暂无成绩数据' }}</text>
+						<text class="grades-retry" v-if="!isLoadingGrades" @click="fetchGrades(true)">点击重试</text>
+					</view>
+				</scroll-view>
+			</view>
+		</view>
+
 		<OnboardingGuide
 			:visible="showOnboarding"
 			:stepIndex="onboardingStep"
@@ -1068,6 +1093,8 @@
 				isLoadingSecondClass: false,
 				grades: [],
 				gradeStats: { total: 0, avg: '--', pass: 0, fail: 0 },
+				gradeSource: '',
+				newGradeKeys: [],
 				isLoadingGrades: false,
 				showGradesModal: false,
 				lastGradesFetch: 0,
@@ -1243,10 +1270,16 @@
 				return ['全部', ...Array.from(set).sort((a, b) => (a < b ? 1 : -1))];
 			},
 			filteredGrades() {
-				if (!this.selectedGradeTerm || this.selectedGradeTerm === '全部') {
-					return this.grades || [];
-				}
-				return (this.grades || []).filter((g) => [g.year, g.term].filter(Boolean).join('-') === this.selectedGradeTerm);
+				const base = (!this.selectedGradeTerm || this.selectedGradeTerm === '全部')
+					? (this.grades || [])
+					: (this.grades || []).filter((g) => [g.year, g.term].filter(Boolean).join('-') === this.selectedGradeTerm);
+				if (!this.newGradeKeys || !this.newGradeKeys.length) return base;
+				const newSet = new Set(this.newGradeKeys);
+				return base.slice().sort((a, b) => {
+					const an = newSet.has(this.gradeRowKey(a)) ? 1 : 0;
+					const bn = newSet.has(this.gradeRowKey(b)) ? 1 : 0;
+					return bn - an;
+				});
 			},
 			filteredGradeStats() {
 				const list = this.filteredGrades || [];
@@ -1257,9 +1290,18 @@
 				let pass = 0;
 				let gpaSum = 0;
 				let gpaCnt = 0;
+				let wGpaSum = 0;
+				let wCreditSum = 0;
 				for (let k = 0; k < list.length; k += 1) {
-					const rawScore = String(list[k].score || '').trim();
+					const row = list[k];
+					const rawScore = String(row.score || '').trim();
 					const num = parseFloat(rawScore);
+					const xf = parseFloat(row.credit);
+					const jd = parseFloat(row.gpa);
+					if (!isNaN(xf) && xf > 0 && !isNaN(jd) && jd >= 0) {
+						wGpaSum += xf * jd;
+						wCreditSum += xf;
+					}
 					if (!isNaN(num) && /^\d+(\.\d+)?$/.test(rawScore)) {
 						sum += num;
 						cnt += 1;
@@ -1292,10 +1334,12 @@
 						else if (rawScore.includes('及格') || rawScore.includes('合格') || rawScore.includes('通过')) { gpaSum += 1.5; gpaCnt += 1; }
 					}
 				}
+				const hasOfficialGpa = wCreditSum > 0;
 				return {
 					total: list.length,
 					avg: cnt > 0 ? (sum / cnt).toFixed(1) : '--',
-					gpa: gpaCnt > 0 ? (gpaSum / gpaCnt).toFixed(2) : '--',
+					gpa: hasOfficialGpa ? (wGpaSum / wCreditSum).toFixed(2) : (gpaCnt > 0 ? (gpaSum / gpaCnt).toFixed(2) : '--'),
+					hasOfficialGpa,
 					pass
 				};
 			},
@@ -2345,6 +2389,13 @@
 			goToSchedule() { uni.switchTab({ url: '/pages/schedule/schedule' }); },
 			goToProfile() { uni.switchTab({ url: '/pages/profile/profile' }); },
 			goSettings() { uni.navigateTo({ url: '/pages/settings/settings' }); },
+			locateRoomOnMap(roomText, fromLabel = '首页') {
+				const q = String(roomText || '').replace(/^@+/, '').trim();
+				if (!q) return;
+				uni.navigateTo({
+					url: `/pages/campus-map/campus-map?query=${encodeURIComponent(q)}&from=${encodeURIComponent(fromLabel)}&autoRoute=1`
+				});
+			},
 			openBindModal() {
 				this.bindForm.room = uni.getStorageSync('myDormRoom') || '';
 				const savedPwd = uni.getStorageSync('myDormPwd') || '';
@@ -3551,10 +3602,16 @@
 				}
 			},
 
-			/** 把成绩行写进 state + 统计 + 缓存 */
-			applyGradeRows(list) {
-				// 统计：数字分按 60 分线判定；文字档（优秀/良好/中等/及格/合格/通过）算及格，
-				// 只有「不及格/不合格/未通过/缺考」算不及格。文字档也要计入 pass，否则总数对不上。
+			gradeRowKey(g) {
+				if (!g) return '';
+				return `${String(g.year || '').trim()}|${String(g.term || '').trim()}|${String(g.course || '').trim()}`;
+			},
+			isNewGrade(g) {
+				if (!this.newGradeKeys || !this.newGradeKeys.length) return false;
+				return this.newGradeKeys.includes(this.gradeRowKey(g));
+			},
+			/** 把成绩行写进 state + 统计 + 缓存 + 自动识别新出分 */
+			applyGradeRows(list, source = '') {
 				const PASS_WORDS = ['优秀', '良好', '中等', '及格', '合格', '通过', '达标'];
 				const FAIL_WORDS = ['不及格', '不合格', '未通过', '缺考', '作弊', '违纪'];
 				let sum = 0;
@@ -3565,30 +3622,46 @@
 					const rawScore = String(list[k].score || '').trim();
 					const num = parseFloat(rawScore);
 					if (!isNaN(num) && /^\d+(\.\d+)?$/.test(rawScore)) {
-						// 纯数字分
 						sum += num;
 						cnt += 1;
 						if (num >= 60) pass += 1; else fail += 1;
 						continue;
 					}
-					// 文字档
 					let isFail = false;
 					for (let wi = 0; wi < FAIL_WORDS.length; wi += 1) {
 						if (rawScore.indexOf(FAIL_WORDS[wi]) !== -1) { isFail = true; break; }
 					}
-					if (isFail) {
-						fail += 1;
-						continue;
-					}
+					if (isFail) { fail += 1; continue; }
 					let isPass = false;
 					for (let wi = 0; wi < PASS_WORDS.length; wi += 1) {
 						if (rawScore.indexOf(PASS_WORDS[wi]) !== -1) { isPass = true; break; }
 					}
-					if (isPass) { pass += 1; continue; }
-					// 既不是数字也不是已知文字档：按有成绩算及格，避免总数漏算
-					if (rawScore) pass += 1;
+					if (isPass || rawScore) pass += 1;
 				}
+				// 比对上次本地缓存，标出新出分课程（首次拉取不全部标新）
+				try {
+					const prev = uni.getStorageSync('hz_grades');
+					if (prev && Array.isArray(prev.list) && prev.list.length > 0) {
+						const prevMap = {};
+						prev.list.forEach((p) => { prevMap[this.gradeRowKey(p)] = String(p.score || '').trim(); });
+						const freshKeys = [];
+						list.forEach((row) => {
+							const rk = this.gradeRowKey(row);
+							const sc = String(row.score || '').trim();
+							if (rk && (prevMap[rk] === undefined || (sc && prevMap[rk] !== sc))) {
+								freshKeys.push(rk);
+							}
+						});
+						if (freshKeys.length) {
+							const merged = Array.from(new Set([...(this.newGradeKeys || []), ...freshKeys]));
+							this.newGradeKeys = merged;
+							uni.setStorageSync('hz_grades_new_keys', merged);
+						}
+					}
+				} catch (e) {}
+
 				this.grades = list;
+				if (source) this.gradeSource = source;
 				this.gradeStats = {
 					total: list.length,
 					avg: cnt > 0 ? (sum / cnt).toFixed(1) : '--',
@@ -3596,9 +3669,125 @@
 					fail: fail
 				};
 				try {
-					uni.setStorageSync('hz_grades', { list: list, stats: this.gradeStats, ts: Date.now() });
+					uni.setStorageSync('hz_grades', { list: list, stats: this.gradeStats, source: this.gradeSource, ts: Date.now() });
 				} catch (e) {}
-				console.log('[成绩] 同步成功:', list.length, '门, 均分', this.gradeStats.avg);
+				console.log('[成绩] 同步成功:', list.length, '门, 均分', this.gradeStats.avg, '来源:', this.gradeSource);
+			},
+			/** 直连正方教务学生成绩接口（N305005） */
+			async queryJwGradesWithCookie(jwCookie) {
+				if (!jwCookie) return null;
+				const GLOBAL_UA = 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36';
+				const stuId = String(uni.getStorageSync('stuId') || '').trim();
+				const suPart = stuId ? `&su=${encodeURIComponent(stuId)}` : '';
+				const endpoints = [
+					`http://jw.cqepc.cn/jwglxt/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005${suPart}`,
+					`http://jw.cqepc.cn/jwglxt/cjcx/cjcx_cxDgXscj.html?doType=query&gnmkdm=N305005${suPart}`
+				];
+				const body = `xnm=&xqm=&sfzgcj=&_search=false&nd=${Date.now()}&queryModel.showCount=300&queryModel.currentPage=1&queryModel.sortName=&queryModel.sortOrder=asc&time=0`;
+				for (const url of endpoints) {
+					try {
+						const res = await uni.request({
+							url,
+							method: 'POST',
+							header: {
+								'Cookie': jwCookie,
+								'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
+								'X-Requested-With': 'XMLHttpRequest',
+								'Referer': `http://jw.cqepc.cn/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default${suPart}`,
+								'User-Agent': GLOBAL_UA
+							},
+							data: body,
+							timeout: 12000
+						});
+						const parsed = parseMaybeJson(pickResData(res));
+						if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+							const rows = parsed.items
+								.filter((it) => it && (it.kcmc || it.KCMC))
+								.map((it) => {
+									const rawTerm = String(it.xqmmc || it.XQMMC || it.xqm || '').trim();
+									const termNorm = rawTerm === '3' ? '1' : (rawTerm === '12' ? '2' : rawTerm);
+									return {
+										year: String(it.xnmmc || it.XNMMC || it.xnm || '').trim(),
+										term: termNorm,
+										course: String(it.kcmc || it.KCMC || '').trim(),
+										score: String(it.cj !== undefined && it.cj !== null ? it.cj : (it.bfzcj !== undefined ? it.bfzcj : '')).trim(),
+										credit: String(it.xf !== undefined && it.xf !== null ? it.xf : '').trim(),
+										gpa: String(it.jd !== undefined && it.jd !== null ? it.jd : '').trim(),
+										nature: String(it.kcxzmc || '').trim(),
+										examType: String(it.ksxz || '').trim(),
+										stuId: String(it.xh || '').trim()
+									};
+								})
+								.sort((a, b) => {
+									const ka = `${a.year}-${a.term}`;
+									const kb = `${b.year}-${b.term}`;
+									return ka < kb ? 1 : (ka > kb ? -1 : 0);
+								});
+							if (rows.length) return rows;
+						}
+					} catch (e) {}
+				}
+				return null;
+			},
+			async fetchJwGradesDirect() {
+				// #ifndef APP-PLUS
+				return null;
+				// #endif
+				const GLOBAL_UA = 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36';
+				try {
+					let jwCookie = '';
+					try { jwCookie = String(uni.getStorageSync('hz_jw_cookie') || '').trim(); } catch (e) {}
+					if (jwCookie) {
+						const rows = await this.queryJwGradesWithCookie(jwCookie);
+						if (rows && rows.length) return rows;
+						try { uni.removeStorageSync('hz_jw_cookie'); } catch (e) {}
+					}
+					const jwUrl = await getOfficialRedirectUrl('K5lL416');
+					jwCookie = await grabCookieFromWebview({
+						url: jwUrl,
+						hosts: ['http://jw.cqepc.cn/jwglxt/', 'http://jw.cqepc.cn'],
+						needles: ['JSESSIONID'],
+						timeout: 15000,
+						poll: 400,
+						ua: GLOBAL_UA
+					});
+					if (!jwCookie) return null;
+					try { uni.setStorageSync('hz_jw_cookie', jwCookie); } catch (e) {}
+					return await this.queryJwGradesWithCookie(jwCookie);
+				} catch (e) {
+					return null;
+				}
+			},
+			async openOfficialGradesPage() {
+				try {
+					uni.showLoading({ title: '正在免密打开教务成绩...', mask: true });
+					const ssoUrl = await getOfficialRedirectUrl('K5lL416');
+					// 先通过隐藏 WebView 建立教务 Cookie，再直接打开成绩原页（N305005）
+					const GLOBAL_UA = 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36';
+					const ck = await grabCookieFromWebview({
+						url: ssoUrl,
+						hosts: ['http://jw.cqepc.cn/jwglxt/', 'http://jw.cqepc.cn'],
+						needles: ['JSESSIONID'],
+						timeout: 14000,
+						poll: 450,
+						ua: GLOBAL_UA
+					}).catch(() => '');
+					if (ck) {
+						try { uni.setStorageSync('hz_jw_cookie', ck); } catch (e) {}
+						await new Promise((r) => setTimeout(r, 450));
+					}
+					uni.hideLoading();
+					const stuId = String(uni.getStorageSync('stuId') || '').trim();
+					const targetUrl = ck
+						? `http://jw.cqepc.cn/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default${stuId ? '&su=' + encodeURIComponent(stuId) : ''}`
+						: ssoUrl;
+					uni.navigateTo({
+						url: `/pages/webview/webview?url=${encodeURIComponent(targetUrl)}&title=${encodeURIComponent('正方教务 · 学生成绩查询')}`
+					});
+				} catch (e) {
+					uni.hideLoading();
+					uni.showToast({ title: '打开教务成绩页失败，请重试', icon: 'none' });
+				}
 			},
 
 			/** 开一个隐藏 WebView 访问成绩系统，抓 ASP.NET_SessionId */
@@ -3681,6 +3870,13 @@
 				this.showGradesModal = true;
 				this.fetchGrades(true);
 			},
+			closeGradesModal() {
+				this.showGradesModal = false;
+				if (this.newGradeKeys && this.newGradeKeys.length) {
+					this.newGradeKeys = [];
+					try { uni.removeStorageSync('hz_grades_new_keys'); } catch (e) {}
+				}
+			},
 
 			/** 判断是否不及格：纯数字 < 60，或文字含「不及格/不合格/未通过/缺考」 */
 			isGradeFail(score) {
@@ -3703,53 +3899,33 @@
 				this.isLoadingGrades = true;
 				const GLOBAL_UA = 'Mozilla/5.0 (Linux; Android 10; Mobile Safari/537.36)';
 				try {
+					// 1. 优先直连正方教务官方成绩接口（N305005，含真实学分与绩点、出分最快）
+					const jwRows = await this.fetchJwGradesDirect();
+					if (jwRows && jwRows.length) {
+						this.applyGradeRows(jwRows, 'jw');
+						return;
+					}
+
+					// 2. 教务接口未命中时自动回退到原学工成绩镜面（Default.aspx），确保零降级
 					let sid = '';
 					try { sid = String(uni.getStorageSync('gradeSessionId') || ''); } catch (e) { sid = ''; }
-					// 先试缓存 Session，命中就直接用
 					if (sid) {
 						const cached = await this.queryGradeRows(sid);
 						if (cached && cached.length) {
-							this.applyGradeRows(cached);
+							this.applyGradeRows(cached, 'xg');
 							return;
 						}
 						try { uni.removeStorageSync('gradeSessionId'); } catch (e) {}
 						sid = '';
 					}
 
-					// 缓存失效或没有 → 走 CAS 免密（自动查 appCode）
 					sid = await this.grabGradeSessionByCas();
 					if (!sid) throw new Error('未获取到成绩系统会话');
 
-					// 用 queryGradeRows 取数据（内部优先走 WebView，能正常携带 Cookie）
 					const list = await this.queryGradeRows(sid);
 					if (!list || !list.length) throw new Error('成绩查询无数据');
 
-					// 统计：只看数字分，文字档（优秀/良好/中等/及格/不及格）单独计数
-					let sum = 0;
-					let cnt = 0;
-					let pass = 0;
-					let fail = 0;
-					for (let k = 0; k < list.length; k += 1) {
-						const num = parseFloat(list[k].score);
-						if (!isNaN(num)) {
-							sum += num;
-							cnt += 1;
-							if (num >= 60) pass += 1; else fail += 1;
-						} else if (list[k].score.indexOf('不及格') !== -1) {
-							fail += 1;
-						}
-					}
-					this.grades = list;
-					this.gradeStats = {
-						total: list.length,
-						avg: cnt > 0 ? (sum / cnt).toFixed(1) : '--',
-						pass: pass,
-						fail: fail
-					};
-					try {
-						uni.setStorageSync('hz_grades', { list: list, stats: this.gradeStats, ts: Date.now() });
-					} catch (e) {}
-					console.log('[成绩] 同步成功:', list.length, '门, 均分', this.gradeStats.avg);
+					this.applyGradeRows(list, 'xg');
 				} catch (e) {
 					console.warn('[成绩] 同步失败:', e);
 					this.lastGradesFetch = 0;
@@ -7209,6 +7385,60 @@
 		color: #B91C1C;
 	}
 
+	.hero-quick-row {
+		margin-top: 10px;
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.hero-quick-row .hero-today-toggle {
+		margin-top: 0;
+	}
+
+	.hero-map-pill {
+		display: inline-flex;
+		align-items: center;
+		padding: 5px 11px;
+		border-radius: 999px;
+		background-color: rgba(24, 74, 140, 0.10);
+	}
+
+	.hero-map-pill-txt {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: #184A8C;
+	}
+
+	.ht-map-go {
+		font-size: 11px;
+		font-weight: 700;
+		color: #2563EB;
+		flex-shrink: 0;
+	}
+
+	.ecb-right-col {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 5px;
+		flex-shrink: 0;
+	}
+
+	.ecb-map-pill {
+		padding: 3px 9px;
+		border-radius: 999px;
+		background-color: rgba(24, 74, 140, 0.10);
+	}
+
+	.ecb-map-txt {
+		font-size: 11px;
+		font-weight: 700;
+		color: #184A8C;
+		white-space: nowrap;
+	}
+
 	.hero-today-toggle {
 		margin-top: 10px;
 		display: inline-flex;
@@ -7406,14 +7636,22 @@
 	}
 
 	.grade-term-inner {
-		display: inline-flex;
+		display: flex;
+		flex-direction: row;
+		flex-wrap: nowrap;
 		align-items: center;
 		gap: 8px;
-		padding: 2px 0;
+		width: max-content;
+		padding: 2px 20px;
 	}
 
 	.grade-term-chip {
-		padding: 5px 12px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		white-space: nowrap;
+		padding: 6px 13px;
 		border-radius: 999px;
 		background: #F1F5F9;
 	}
@@ -7426,6 +7664,8 @@
 		font-size: 12px;
 		font-weight: 600;
 		color: #475569;
+		white-space: nowrap;
+		flex-shrink: 0;
 	}
 
 	.grade-term-chip.active .grade-term-txt {
@@ -7446,6 +7686,49 @@
 		border-radius: 6px;
 		background: #DCFCE7;
 		color: #15803D;
+	}
+
+	.ledger-title-row, .grades-head-left, .grades-head-right, .grade-name-row {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+	}
+	.grade-new-pill {
+		font-size: 10.5px;
+		font-weight: 700;
+		color: #DC2626;
+		background: #FEE2E2;
+		padding: 2px 7px;
+		border-radius: 999px;
+	}
+	.grades-src-tag {
+		font-size: 10.5px;
+		font-weight: 700;
+		color: #184A8C;
+		background: rgba(24, 74, 140, 0.09);
+		padding: 2px 7px;
+		border-radius: 999px;
+	}
+	.grades-official-link {
+		font-size: 12.5px;
+		font-weight: 700;
+		color: #2563EB;
+		padding: 4px 6px;
+	}
+	.grade-row.is-new {
+		background-color: #FFFBEB;
+		border-radius: 12px;
+		padding-left: 8px;
+		padding-right: 8px;
+	}
+	.grade-tag-new {
+		font-size: 10px;
+		font-weight: 800;
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #EF4444 0%, #F97316 100%);
+		padding: 1.5px 6px;
+		border-radius: 6px;
+		flex-shrink: 0;
 	}
 
 	.grade-exc {

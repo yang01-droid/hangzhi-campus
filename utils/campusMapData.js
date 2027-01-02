@@ -1,7 +1,7 @@
 /**
  * utils/campusMapData.js
  * 重庆航天职业技术学院 · 两江校区 3K 昼夜校园地图数据与校内步行导航引擎
- * 来源：Blender Cycles v5.0.1 写实建筑摄影级大重构版（22 点位 / 40 节点 45 边实景全路网）
+ * 来源：Blender Cycles v5.1.2 超高清卫星全区精修终版（22 点位 / 40 节点 45 边实景全路网）
  */
 
 export const CAMPUS_MAP_META = {
@@ -9,7 +9,7 @@ export const CAMPUS_MAP_META = {
 	campusName: '重庆航天职业技术学院 · 两江校区',
 	shortCampusName: '两江校区',
 	address: '重庆市两江新区两江大道1000号',
-	version: '5.0.1',
+	version: '5.1.2',
 	imageWidth: 3072,
 	imageHeight: 3072,
 	// 实景 3072px 画幅对应的地面大致跨度（米），用于估算校园步行距离
@@ -48,7 +48,7 @@ export const CAMPUS_POIS = [
 		category: 'library',
 		x: 0.5043,
 		y: 0.4674,
-		aliases: ['崇德楼', '崇德楼（D2）', '崇德楼兼图书馆', '图书馆', '校史馆', 'D2', 'D2栋', '教学楼', '崇德'],
+		aliases: ['崇德楼', '崇德楼（D2）', '崇德楼兼图书馆', '图书馆', '校史馆', 'D2', 'D2栋', 'D2教学楼', '崇德'],
 		desc: 'D2 综合教学楼，一楼含图书馆与校史馆，门前为黑白棋盘格广场。'
 	},
 	{
@@ -58,7 +58,7 @@ export const CAMPUS_POIS = [
 		category: 'teaching',
 		x: 0.4834,
 		y: 0.5933,
-		aliases: ['精技楼', '精技楼（D1）', 'D1', 'D1栋', 'D1204', 'D1306', 'D栋', 'D3', 'B2', 'B3', 'B2103', 'B2205', 'B3302', 'A302', '实训楼', '教学楼', '精技楼报告厅', '精技楼下'],
+		aliases: ['精技楼', '精技楼（D1）', '精技', 'D1', 'D1栋', 'D1教学楼', '实训楼', '精技楼报告厅', '精技楼下'],
 		desc: 'D1 教学实训中心（方形与弧形双天井），内设报告厅、智慧教室与专业实训室。'
 	},
 	{
@@ -126,8 +126,8 @@ export const CAMPUS_POIS = [
 		name: '神舟楼',
 		shortName: '神舟楼',
 		category: 'dorm',
-		x: 0.8726,
-		y: 0.5359,
+		x: 0.887,
+		y: 0.5225,
 		aliases: ['神舟楼', '神舟宿舍', '神舟', '东区宿舍'],
 		desc: '位于小操场东侧、紧邻后门的大型朝东敞开庭院式学生宿舍群。'
 	},
@@ -226,8 +226,8 @@ export const CAMPUS_POIS = [
 		name: '后门',
 		shortName: '后门',
 		category: 'gate',
-		x: 0.9466,
-		y: 0.5115,
+		x: 0.9676,
+		y: 0.5179,
 		aliases: ['后门', '东门'],
 		desc: '位于神舟楼东侧的校园后门出入口。'
 	},
@@ -284,23 +284,23 @@ export const CAMPUS_PATHS = {
 		n_cd_jj_mid: { x: 0.5449, y: 0.5573 },
 		n_cd_jj_w: { x: 0.4867, y: 0.5472 },
 		n_female_court: { x: 0.5916, y: 0.6869 },
-		n_cant_south: { x: 0.6942, y: 0.5628 },
-		n_small_south: { x: 0.7607, y: 0.5749 },
-		n_tg_sz_jct: { x: 0.8229, y: 0.5914 },
-		n_tg_east_mid: { x: 0.8135, y: 0.6411 },
+		n_cant_south: { x: 0.6961, y: 0.5577 },
+		n_small_south: { x: 0.7594, y: 0.5701 },
+		n_tg_sz_jct: { x: 0.828, y: 0.5871 },
+		n_tg_east_mid: { x: 0.8143, y: 0.6384 },
 		n_tg_east_s: { x: 0.8013, y: 0.6906 },
-		n_shenzhou_s: { x: 0.9286, y: 0.6194 },
-		n_sz_east_jct: { x: 0.9432, y: 0.5576 },
-		n_sz_court_in: { x: 0.8463, y: 0.5353 },
-		n_back_gate: { x: 0.9431, y: 0.5192 },
+		n_shenzhou_s: { x: 0.951, y: 0.6186 },
+		n_sz_east_jct: { x: 0.9628, y: 0.5595 },
+		n_sz_court_in: { x: 0.8554, y: 0.5345 },
+		n_back_gate: { x: 0.9662, y: 0.523 },
 		n_tuanjie_pool: { x: 0.2969, y: 0.4299 },
 		n_plaza_n: { x: 0.3966, y: 0.4468 },
 		n_tuanjie: { x: 0.4198, y: 0.4886 },
 		n_plaza_s: { x: 0.4586, y: 0.5262 },
 		n_east_n_cant: { x: 0.6464, y: 0.4551 },
 		n_east_n_small: { x: 0.7308, y: 0.4675 },
-		n_east_n_sz: { x: 0.8612, y: 0.4873 },
-		n_sz_ne_walk: { x: 0.9366, y: 0.5437 },
+		n_east_n_sz: { x: 0.873, y: 0.4862 },
+		n_sz_ne_walk: { x: 0.9573, y: 0.549 },
 		n_dorm_s_tz: { x: 0.6729, y: 0.6628 },
 		n_dorm_s_tg: { x: 0.709, y: 0.6753 },
 		n_tg_court_w: { x: 0.7155, y: 0.6349 },
@@ -428,10 +428,7 @@ export function matchCampusPoi(rawQuery) {
 	}
 	if (bestPoi) return bestPoi;
 
-	// 3. 教室字母前缀与高频关键词兜底
-	if (/^[abd]\d{1,4}/i.test(q)) {
-		return getPoiById('jingji_teaching');
-	}
+	// 3. 高频功能关键词兜底（两江校区仅 D1=精技楼 / D2=崇德楼，绝不将其他校区 A/B/C 误配）
 	if (/驿站|快递|菜鸟|丰巢|多多/.test(q)) {
 		return getPoiById('express_station');
 	}
@@ -562,3 +559,146 @@ export function computeCampusRoute(fromPoi, toPoi) {
 		viaTiangongArcade
 	};
 }
+
+/**
+ * 校园高频点位实用贴士（轻轨首末班 / 校门 / 商业街 / 教学楼编号等）
+ */
+const POI_TIPS_MAP = {
+	metro_tongzilin: [
+		{ k: '运营线路', v: '重庆轨道交通 4 号线（民安大道 ⇄ 黄岭）' },
+		{ k: '参考首末班', v: '约 06:30 – 22:30（节假日或有微调）' },
+		{ k: '进校步行', v: '出站沿两江大道步行约 3 分钟直达西北门' }
+	],
+	main_gate_nw: [
+		{ k: '校门位置', v: '两江大道 1000 号（紧邻轻轨 4 号线桐梓林站）' },
+		{ k: '通行提示', v: '学校主大门，返校/打车/乘轻轨首选出入口' }
+	],
+	gate_northeast: [
+		{ k: '校门位置', v: '旭飞路旁（排球场东侧、快递驿站南侧）' },
+		{ k: '通行提示', v: '直连运动区与快递驿站，拿大件快递/外卖最省路' }
+	],
+	back_gate_east: [
+		{ k: '校门位置', v: '神舟楼东侧通道尽头' },
+		{ k: '通行提示', v: '东区宿舍（神舟楼 / 天宫楼）外出近路' }
+	],
+	campus_shops: [
+		{ k: '集成业态', v: '超市 · 打印店 · 洗衣店 · 水果店 · 理发店' },
+		{ k: '精准位置', v: '崇德楼（D2）东南弧形翼一楼，正对学生食堂' }
+	],
+	express_station: [
+		{ k: '支持驿站', v: '菜鸟驿站 · 多多驿站 · 丰巢柜 · 顺丰/校园驿站' },
+		{ k: '错峰建议', v: '中午 12:15–13:00 与下午下课后较集中，可提前备好取件码' }
+	],
+	chongde_lib: [
+		{ k: '教室前缀', v: 'D2 开头教室（如 D2101 / D2204）均在此栋' },
+		{ k: '核心设施', v: '一楼含图书馆与校史馆，楼前为黑白棋盘格广场' }
+	],
+	jingji_teaching: [
+		{ k: '教室前缀', v: 'D1 开头教室（如 D1204 / D1306）均在此栋' },
+		{ k: '核心设施', v: '方形 + 弧形双天井教学实训中心、报告厅与智慧教室' }
+	],
+	canteen_center: [
+		{ k: '餐饮楼层', v: '多层风味窗口与航天星环中庭，紧邻商业街与小操场' }
+	]
+};
+
+export function getPoiTips(poiId) {
+	return POI_TIPS_MAP[poiId] || [];
+}
+
+/**
+ * 轻量 GCJ-02 → WGS-84 逆转换（用于统一 Android 定位与两江校区标定锚点）
+ */
+function _transformLat(x, y) {
+	let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+	ret += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+	ret += ((20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin((y / 3.0) * Math.PI)) * 2.0) / 3.0;
+	ret += ((160.0 * Math.sin((y / 12.0) * Math.PI) + 320.0 * Math.sin((y * Math.PI) / 30.0)) * 2.0) / 3.0;
+	return ret;
+}
+
+function _transformLon(x, y) {
+	let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+	ret += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+	ret += ((20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin((x / 3.0) * Math.PI)) * 2.0) / 3.0;
+	ret += ((150.0 * Math.sin((x / 12.0) * Math.PI) + 300.0 * Math.sin((x / 30.0) * Math.PI)) * 2.0) / 3.0;
+	return ret;
+}
+
+function gcj02ToWgs84(lat, lon) {
+	const a = 6378245.0;
+	const ee = 0.00669342162296594323;
+	let dLat = _transformLat(lon - 105.0, lat - 35.0);
+	let dLon = _transformLon(lon - 105.0, lat - 35.0);
+	const radLat = (lat / 180.0) * Math.PI;
+	let magic = Math.sin(radLat);
+	magic = 1 - ee * magic * magic;
+	const sqrtMagic = Math.sqrt(magic);
+	dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * Math.PI);
+	dLon = (dLon * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * Math.PI);
+	return { lat: lat - dLat, lon: lon - dLon };
+}
+
+/**
+ * 将手机 GPS (lat, lon) 投影到两江校区 3K 地图归一化坐标 (0~1)
+ * 标定锚点：崇德楼中心 (29.74382, 106.81632) → (0.5043, 0.4674)，桐梓林站 (29.74451, 106.81135) → (0.0305, 0.2632)
+ */
+export function projectGpsToCampus(rawLat, rawLon, coordType = 'gcj02') {
+	const latNum = Number(rawLat);
+	const lonNum = Number(rawLon);
+	if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return null;
+
+	const pt = coordType === 'gcj02' ? gcj02ToWgs84(latNum, lonNum) : { lat: latNum, lon: lonNum };
+	const lat0 = 29.74382;
+	const lon0 = 106.81632;
+	const x0 = 0.5043;
+	const y0 = 0.4674;
+
+	const mPerLon = 111320.0 * Math.cos((lat0 * Math.PI) / 180.0);
+	const mPerLat = 111132.0;
+	const eastM = (pt.lon - lon0) * mPerLon;
+	const northM = (pt.lat - lat0) * mPerLat;
+	const distanceMeters = Math.round(Math.sqrt(eastM * eastM + northM * northM));
+
+	// 相机偏航与俯视角标定仿射矩阵
+	const yaw = (-18.0 * Math.PI) / 180.0;
+	const u = eastM * Math.cos(yaw) - northM * Math.sin(yaw);
+	const v = eastM * Math.sin(yaw) + northM * Math.cos(yaw);
+	const x = x0 + u / 914.2;
+	const y = y0 - v / 1084.1;
+	const inCampus = x >= 0.01 && x <= 0.99 && y >= 0.01 && y <= 0.99 && distanceMeters <= 950;
+
+	let nearestPoi = null;
+	if (inCampus) {
+		let bestD = Infinity;
+		for (const p of CAMPUS_POIS) {
+			const d = dist({ x, y }, p);
+			if (d < bestD) {
+				bestD = d;
+				nearestPoi = p;
+			}
+		}
+	}
+
+	return {
+		inCampus,
+		x: Math.max(0.01, Math.min(0.99, x)),
+		y: Math.max(0.01, Math.min(0.99, y)),
+		distanceMeters,
+		nearestPoi
+	};
+}
+
+export function makeMyLocationPoi(x, y, nearestPoi) {
+	return {
+		id: 'my_location',
+		name: nearestPoi ? `我的位置（近${nearestPoi.shortName}）` : '我的当前位置',
+		shortName: '我的位置',
+		category: 'landmark',
+		x,
+		y,
+		aliases: ['我的位置', '当前位置'],
+		desc: '基于手机实时 GPS 校准的校内位置'
+	};
+}
+

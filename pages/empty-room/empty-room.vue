@@ -79,12 +79,17 @@
 					<view class="bld-head">
 						<text class="bld-name">{{ grp.building }}</text>
 						<view class="bld-head-right">
-							<text class="bld-map-btn" @tap="locateBuildingOnMap(grp.building)">地图 ›</text>
+							<text v-if="canLocateGroup(grp)" class="bld-map-btn" @tap="locateBuildingOnMap(grp)">地图 ›</text>
 							<text class="bld-count">{{ grp.rooms.length }} 间</text>
 						</view>
 					</view>
 					<view class="room-grid">
-						<view class="room-chip" v-for="r in grp.rooms" :key="r.cdbh || r.cdmc">
+						<view
+							class="room-chip"
+							v-for="r in grp.rooms"
+							:key="r.cdbh || r.cdmc"
+							@tap="locateRoomOnMap(r)"
+						>
 							<text class="room-name">{{ r.cdmc }}</text>
 							<text class="room-meta">{{ r.zws ? (r.zws + '座') : (r.cdlbmc || '教室') }}</text>
 						</view>
@@ -99,6 +104,7 @@
 <script>
 import { getOfficialRedirectUrl, grabCookieFromWebview, pickResData, parseMaybeJson, isDemoAccount } from '@/utils/auth.js';
 import { getDemoEmptyRooms } from '@/utils/demoData.js';
+import { matchCampusPoi } from '@/utils/campusMapData.js';
 
 const GLOBAL_UA = 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36';
 
@@ -167,11 +173,60 @@ export default {
 		goBack() {
 			uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/index/index' }) });
 		},
-		locateBuildingOnMap(buildingName) {
-			const q = String(buildingName || '').trim();
+		resolveRoomMapTarget(r) {
+			const code = String((r && (r.cdmc || r.cdbh)) || '').trim();
+			if (/(?:^|[^a-z0-9])d1\d+/i.test(code)) return 'D1';
+			if (/(?:^|[^a-z0-9])d2\d+/i.test(code)) return 'D2';
+			return '';
+		},
+		canLocateGroup(grp) {
+			if (!grp) return false;
+			if ((grp.rooms || []).some((r) => !!this.resolveRoomMapTarget(r))) return true;
+			return !!matchCampusPoi(grp.building);
+		},
+		openCampusMapQuery(q) {
+			const target = String(q || '').trim();
+			if (!target) return;
 			uni.navigateTo({
-				url: `/pages/campus-map/campus-map?query=${encodeURIComponent(q)}&from=${encodeURIComponent('空教室')}`
+				url: `/pages/campus-map/campus-map?query=${encodeURIComponent(target)}&from=${encodeURIComponent('空教室')}`
 			});
+		},
+		locateRoomOnMap(r) {
+			const target = this.resolveRoomMapTarget(r);
+			if (target) {
+				this.openCampusMapQuery(target);
+				return;
+			}
+			const bld = String((r && (r.jxlmc || r.lh)) || '').trim();
+			if (matchCampusPoi(bld)) {
+				this.openCampusMapQuery(bld);
+			}
+		},
+		locateBuildingOnMap(grp) {
+			const rooms = (grp && grp.rooms) || [];
+			const hasD1 = rooms.some((r) => this.resolveRoomMapTarget(r) === 'D1');
+			const hasD2 = rooms.some((r) => this.resolveRoomMapTarget(r) === 'D2');
+			if (hasD1 && hasD2) {
+				uni.showActionSheet({
+					itemList: ['精技楼（D1 开头教室）', '崇德楼（D2 开头教室）'],
+					success: (res) => {
+						this.openCampusMapQuery(res.tapIndex === 0 ? 'D1' : 'D2');
+					}
+				});
+				return;
+			}
+			if (hasD1) {
+				this.openCampusMapQuery('D1');
+				return;
+			}
+			if (hasD2) {
+				this.openCampusMapQuery('D2');
+				return;
+			}
+			const bld = String((grp && grp.building) || '').trim();
+			if (matchCampusPoi(bld)) {
+				this.openCampusMapQuery(bld);
+			}
 		},
 		initDefaultWeekAndSlot() {
 			try {
@@ -224,7 +279,7 @@ export default {
 			if (isDemoAccount()) {
 				this.errorMsg = '';
 				this.hasQueried = true;
-				this.rawRooms = getDemoEmptyRooms();
+				this.rooms = getDemoEmptyRooms();
 				return;
 			}
 			// #ifndef APP-PLUS

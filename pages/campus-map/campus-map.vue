@@ -44,6 +44,16 @@
 					mode="scaleToFill"
 				></image>
 
+				<!-- 实时 GPS 校内呼吸蓝点（「我在哪」） -->
+				<view
+					v-if="userLoc && userLoc.inCampus"
+					class="my-loc-anchor"
+					:style="myLocStyle"
+				>
+					<view class="my-loc-halo"></view>
+					<view class="my-loc-core"></view>
+				</view>
+
 				<!-- 建筑 POI 标注层 -->
 				<view
 					v-for="poi in visiblePois"
@@ -152,6 +162,9 @@
 					<text class="ctrl-txt" :class="{ 'is-night': isNight }">−</text>
 				</view>
 			</view>
+			<view class="ctrl-single" :class="{ 'is-night': isNight, 'loc-active': !!(userLoc && userLoc.inCampus), 'loc-loading': locating }" @click="locateMe(true)">
+				<image class="ctrl-ico" :src="(userLoc && userLoc.inCampus) ? locActiveSvg : (isNight ? locLightSvg : locDarkSvg)" mode="aspectFit"></image>
+			</view>
 			<view class="ctrl-single" :class="{ 'is-night': isNight }" @click="resetViewport">
 				<image class="ctrl-ico" :src="isNight ? resetLightSvg : resetDarkSvg" mode="aspectFit"></image>
 			</view>
@@ -241,24 +254,41 @@
 					</view>
 					<text class="detail-sub">两江校区 · 3D 实景校准点位</text>
 				</view>
-				<view class="detail-close" :class="{ 'is-night': isNight }" @click="closeDetail">
-					<text class="detail-close-txt">×</text>
+				<view class="detail-head-right">
+					<view class="detail-share-btn" :class="{ 'is-night': isNight }" @click="shareSelectedPoi">
+						<image class="detail-share-ico" :src="isNight ? shareLightSvg : shareDarkSvg" mode="aspectFit"></image>
+						<text class="detail-share-txt" :class="{ 'is-night': isNight }">分享指路</text>
+					</view>
+					<view class="detail-close" :class="{ 'is-night': isNight }" @click="closeDetail">
+						<text class="detail-close-txt">×</text>
+					</view>
 				</view>
 			</view>
 
 			<text class="detail-desc" :class="{ 'is-night': isNight }">{{ selectedPoi.desc }}</text>
 
-			<view class="alias-row" v-if="displayAliases.length">
+			<!-- 点位实用贴士（轻轨首末班 / 校门 / 商业街 / D1D2 教室提示等） -->
+			<view class="poi-tips-box" :class="{ 'is-night': isNight }" v-if="selectedPoiTips.length">
+				<view class="poi-tip-row" v-for="(tip, tIdx) in selectedPoiTips" :key="tIdx">
+					<text class="poi-tip-k" :class="{ 'is-night': isNight }">{{ tip.k }}</text>
+					<text class="poi-tip-v" :class="{ 'is-night': isNight }">{{ tip.v }}</text>
+				</view>
+			</view>
+
+			<view class="alias-row" v-if="displayAliases.length && !selectedPoiTips.length">
 				<text class="alias-chip" :class="{ 'is-night': isNight }" v-for="al in displayAliases" :key="al">{{ al }}</text>
 			</view>
 
 			<view class="detail-actions">
-				<view class="act-btn secondary" :class="{ 'is-night': isNight }" @click="setSelectedAsStart">
+				<view class="act-btn secondary" :class="{ 'is-night': isNight }" v-if="selectedPoi.id === 'express_station'" @click="openExpressPickupPage">
+					<text class="act-btn-txt sec" :class="{ 'is-night': isNight }">去查取件码</text>
+				</view>
+				<view class="act-btn secondary" :class="{ 'is-night': isNight }" v-else @click="setSelectedAsStart">
 					<text class="act-btn-txt sec" :class="{ 'is-night': isNight }">设为起点</text>
 				</view>
 				<view class="act-btn primary" @click="navigateToSelected">
 					<image class="act-nav-ico" :src="navArrowSvg" mode="aspectFit"></image>
-					<text class="act-btn-txt pri">步行到这里</text>
+					<text class="act-btn-txt pri">{{ (userLoc && userLoc.inCampus) ? '从当前位置步行' : '步行到这里' }}</text>
 				</view>
 			</view>
 		</view>
@@ -299,8 +329,11 @@ import {
 	QUICK_START_IDS,
 	getCategoryMeta,
 	getPoiById,
+	getPoiTips,
 	matchCampusPoi,
-	computeCampusRoute
+	computeCampusRoute,
+	projectGpsToCampus,
+	makeMyLocationPoi
 } from '@/utils/campusMapData.js';
 
 const MAP_BASE = 900;
@@ -320,6 +353,11 @@ const RESET_LIGHT_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="1
 const NAV_ARROW_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>');
 const SWAP_DARK_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>');
 const SWAP_LIGHT_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>');
+const LOC_DARK_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>');
+const LOC_LIGHT_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E2E8F0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>');
+const LOC_ACTIVE_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="#2563EB" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>');
+const SHARE_DARK_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#184A8C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>');
+const SHARE_LIGHT_SVG = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#93C5FD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>');
 
 export default {
 	components: { NewYearFX },
@@ -362,6 +400,8 @@ export default {
 			routeStart: null,
 			routeEnd: null,
 			pickingMode: '', // '' | 'start' | 'end'
+			userLoc: null,
+			locating: false,
 
 			// SVG 图标
 			backDarkSvg: BACK_DARK_SVG,
@@ -374,7 +414,12 @@ export default {
 			resetLightSvg: RESET_LIGHT_SVG,
 			navArrowSvg: NAV_ARROW_SVG,
 			swapDarkSvg: SWAP_DARK_SVG,
-			swapLightSvg: SWAP_LIGHT_SVG
+			swapLightSvg: SWAP_LIGHT_SVG,
+			locDarkSvg: LOC_DARK_SVG,
+			locLightSvg: LOC_LIGHT_SVG,
+			locActiveSvg: LOC_ACTIVE_SVG,
+			shareDarkSvg: SHARE_DARK_SVG,
+			shareLightSvg: SHARE_LIGHT_SVG
 		};
 	},
 	created() {
@@ -459,7 +504,24 @@ export default {
 				.filter(Boolean);
 		},
 		quickStartPois() {
-			return QUICK_START_IDS.map((id) => getPoiById(id)).filter((p) => p && (!this.routeEnd || p.id !== this.routeEnd.id));
+			const base = QUICK_START_IDS.map((id) => getPoiById(id)).filter((p) => p && (!this.routeEnd || p.id !== this.routeEnd.id));
+			if (this.userLoc && this.userLoc.inCampus) {
+				return [makeMyLocationPoi(this.userLoc.x, this.userLoc.y, this.userLoc.nearestPoi), ...base];
+			}
+			return base;
+		},
+		selectedPoiTips() {
+			if (!this.selectedPoi) return [];
+			return getPoiTips(this.selectedPoi.id);
+		},
+		myLocStyle() {
+			if (!this.userLoc || !this.userLoc.inCampus) return {};
+			const inv = Math.max(0.45, Math.min(1.2, 1 / this.scale));
+			return {
+				left: (this.userLoc.x * 100).toFixed(3) + '%',
+				top: (this.userLoc.y * 100).toFixed(3) + '%',
+				transform: `translate(-50%, -50%) scale(${inv.toFixed(4)})`
+			};
 		},
 		displayAliases() {
 			if (!this.selectedPoi || !this.selectedPoi.aliases) return [];
@@ -483,11 +545,12 @@ export default {
 			setTimeout(() => { this.newYearBurstKey += 1; }, 420);
 		}
 
-		// 支持外部页面联动跳转：?poiId=express_station 或 ?query=D1204&from=课表
+		// 支持外部页面联动跳转：?poiId=express_station 或 ?query=D1204&from=课表&autoRoute=1
 		const opts = options || {};
 		const poiId = decodeURIComponent(opts.poiId || '').trim();
 		const query = decodeURIComponent(opts.query || opts.name || '').trim();
 		const fromLabel = decodeURIComponent(opts.from || '').trim();
+		const autoRoute = String(opts.autoRoute || '') === '1';
 		const target = (poiId && getPoiById(poiId)) || (query && matchCampusPoi(query));
 		if (target) {
 			if (query) {
@@ -498,8 +561,17 @@ export default {
 			}
 			setTimeout(() => {
 				this.focusPoi(target, 1.85);
+				if (autoRoute) {
+					setTimeout(() => {
+						if (this.selectedPoi && this.selectedPoi.id === target.id) {
+							this.navigateToSelected();
+						}
+					}, 320);
+				}
 			}, 260);
 		}
+		// 静默尝试获取一次校内实时 GPS 蓝点（无权限或在校外不弹打扰提示）
+		setTimeout(() => { this.locateMe(false); }, 650);
 	},
 	onReady() {
 		this.syncStatusBarStyle();
@@ -850,14 +922,63 @@ export default {
 			const dest = this.selectedPoi;
 			let start = this.routeStart;
 			if (!start || start.id === dest.id) {
-				// 智能默认起点：若目的地不是西北门则默认从西北门/崇德楼出发
-				start = dest.id === 'main_gate_nw' ? getPoiById('chongde_lib') : getPoiById('main_gate_nw');
+				if (this.userLoc && this.userLoc.inCampus) {
+					start = makeMyLocationPoi(this.userLoc.x, this.userLoc.y, this.userLoc.nearestPoi);
+				} else {
+					// 智能默认起点：若目的地不是西北门则默认从西北门出发
+					start = dest.id === 'main_gate_nw' ? getPoiById('chongde_lib') : getPoiById('main_gate_nw');
+				}
 			}
 			this.routeStart = start;
 			this.routeEnd = dest;
 			this.selectedPoi = null;
 			this.pickingMode = '';
 			this.fitActiveRoute();
+		},
+		openExpressPickupPage() {
+			uni.navigateTo({ url: '/pages/express/express' });
+		},
+		locateMe(interactive = true) {
+			if (this.locating) return;
+			this.locating = true;
+			const handleSuccess = (res, coordType) => {
+				this.locating = false;
+				const proj = projectGpsToCampus(res && res.latitude, res && res.longitude, coordType);
+				if (!proj) {
+					if (interactive) uni.showToast({ title: '定位数据异常，请稍后再试', icon: 'none' });
+					return;
+				}
+				this.userLoc = proj;
+				if (proj.inCampus) {
+					if (interactive) {
+						this.centerAt(proj.x, proj.y, Math.max(this.scale, 1.68), true, 0.46);
+						const nearTxt = proj.nearestPoi ? `（靠近${proj.nearestPoi.shortName}）` : '';
+						uni.showToast({ title: `已定位到你的校内位置${nearTxt}`, icon: 'none', duration: 2200 });
+					}
+				} else if (interactive) {
+					const km = (proj.distanceMeters / 1000).toFixed(1);
+					uni.showToast({ title: `当前位于两江校区外（距校约 ${km} km），可手动选起点导航`, icon: 'none', duration: 2600 });
+				}
+			};
+			const tryGet = (coordType, allowFallback) => {
+				uni.getLocation({
+					type: coordType,
+					isHighAccuracy: true,
+					highAccuracyExpireTime: 4500,
+					success: (res) => handleSuccess(res, coordType),
+					fail: () => {
+						if (allowFallback) {
+							tryGet('wgs84', false);
+							return;
+						}
+						this.locating = false;
+						if (interactive) {
+							uni.showToast({ title: '请开启手机定位权限后重试', icon: 'none' });
+						}
+					}
+				});
+			};
+			tryGet('gcj02', true);
 		},
 		changeRouteStart(poi) {
 			if (!poi || (this.routeEnd && this.routeEnd.id === poi.id)) return;
@@ -875,6 +996,26 @@ export default {
 			this.routeStart = null;
 			this.routeEnd = null;
 			this.pickingMode = '';
+		},
+		shareSelectedPoi() {
+			const poi = this.selectedPoi;
+			if (!poi || !poi.id) return;
+			const url = `https://htzy.work/hz/?poi=${encodeURIComponent(poi.id)}#map-preview`;
+			const text = `📍 ${poi.name}（航职两江 3D 校园地图）\n点击查看位置：${url}`;
+			uni.setClipboardData({
+				data: text,
+				showToast: false,
+				success: () => {
+					uni.showToast({
+						title: '指路链接已复制，可直接发微信群',
+						icon: 'none',
+						duration: 2200
+					});
+				},
+				fail: () => {
+					uni.showToast({ title: '复制失败，请重试', icon: 'none' });
+				}
+			});
 		},
 		fitActiveRoute() {
 			const r = this.activeRoute;
@@ -960,6 +1101,92 @@ export default {
 	height: 100%;
 	z-index: 8;
 	pointer-events: none;
+}
+
+/* ==================== 实时 GPS 校内呼吸蓝点 ==================== */
+.my-loc-anchor {
+	position: absolute;
+	width: 24px;
+	height: 24px;
+	z-index: 26;
+	pointer-events: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.my-loc-halo {
+	position: absolute;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	background: rgba(37, 99, 235, 0.28);
+	animation: poiPulse 1.8s ease-out infinite;
+}
+
+.my-loc-core {
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background-color: #2563EB;
+	border: 3px solid #FFFFFF;
+	box-shadow: 0 2px 10px rgba(37, 99, 235, 0.55);
+}
+
+.ctrl-single.loc-active {
+	box-shadow: 0 6px 20px rgba(37, 99, 235, 0.26), 0 0 0 1.5px rgba(37, 99, 235, 0.45);
+}
+
+.ctrl-single.loc-loading {
+	opacity: 0.65;
+}
+
+/* 点位实用信息贴士卡 */
+.poi-tips-box {
+	margin-top: 10px;
+	padding: 9px 12px;
+	border-radius: 13px;
+	background-color: #F6F8FB;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.poi-tips-box.is-night {
+	background-color: rgba(255, 255, 255, 0.06);
+}
+
+.poi-tip-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.poi-tip-k {
+	font-size: 11px;
+	font-weight: 700;
+	color: #184A8C;
+	background-color: rgba(24, 74, 140, 0.09);
+	padding: 2px 7px;
+	border-radius: 6px;
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.poi-tip-k.is-night {
+	color: #93C5FD;
+	background-color: rgba(59, 130, 246, 0.18);
+}
+
+.poi-tip-v {
+	flex: 1;
+	font-size: 12px;
+	line-height: 1.45;
+	color: #334155;
+}
+
+.poi-tip-v.is-night {
+	color: #CBD5E1;
 }
 
 /* ==================== 建筑 POI 标注 ==================== */
@@ -1350,21 +1577,21 @@ export default {
 .right-controls {
 	position: fixed;
 	right: 14px;
-	bottom: 140px;
+	bottom: 138px;
 	z-index: 55;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: 7px;
 	transition: bottom 0.26s ease;
 }
 
 .right-controls.raised {
-	bottom: 266px;
+	bottom: 356px;
 }
 
 .ctrl-group {
-	width: 40px;
-	border-radius: 14px;
+	width: 38px;
+	border-radius: 13px;
 	background-color: rgba(255, 255, 255, 0.92);
 	box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.05);
 	overflow: hidden;
@@ -1376,8 +1603,8 @@ export default {
 }
 
 .ctrl-btn {
-	width: 40px;
-	height: 40px;
+	width: 38px;
+	height: 36px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1394,7 +1621,7 @@ export default {
 }
 
 .ctrl-txt {
-	font-size: 20px;
+	font-size: 19px;
 	font-weight: 500;
 	color: #1E293B;
 	line-height: 1;
@@ -1405,9 +1632,9 @@ export default {
 }
 
 .ctrl-single {
-	width: 40px;
-	height: 40px;
-	border-radius: 14px;
+	width: 38px;
+	height: 36px;
+	border-radius: 13px;
 	background-color: rgba(255, 255, 255, 0.92);
 	box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.05);
 	display: flex;
@@ -1669,6 +1896,44 @@ export default {
 	margin-top: 3px;
 	font-size: 11.5px;
 	color: #64748B;
+}
+
+.detail-head-right {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	flex-shrink: 0;
+}
+
+.detail-share-btn {
+	height: 28px;
+	padding: 0 10px;
+	border-radius: 999px;
+	background-color: #EFF6FF;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+}
+
+.detail-share-btn.is-night {
+	background-color: rgba(59, 130, 246, 0.20);
+}
+
+.detail-share-ico {
+	width: 12px;
+	height: 12px;
+}
+
+.detail-share-txt {
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #184A8C;
+	white-space: nowrap;
+}
+
+.detail-share-txt.is-night {
+	color: #93C5FD;
 }
 
 .detail-close {

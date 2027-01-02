@@ -27,6 +27,14 @@
 				<switch :checked="reminderOn" color="#184A8C" @change="onToggleReminder" />
 			</view>
 
+			<view class="list-item">
+				<view class="item-col">
+					<text class="item-title">仅好友可向我发起私信</text>
+					<text class="item-sub">开启后仅好友可新发起私信，已回复过的旧对话不受影响</text>
+				</view>
+				<switch :checked="dmFriendsOnly" color="#184A8C" @change="onToggleDmPrivacy" />
+			</view>
+
 			<view class="list-item" @click="testReminder">
 				<text class="item-title">测试上课提醒通知</text>
 				<text class="item-arrow">›</text>
@@ -102,6 +110,7 @@
 
 <script>
 	import { clearAuthStorage } from '@/utils/auth.js';
+	import { fetchDmPrivacy, setDmPrivacy } from '@/utils/appMeta.js';
 	import {
 		isCourseReminderEnabled,
 		scheduleCourseReminders,
@@ -119,6 +128,7 @@
 		data() {
 			return {
 				reminderOn: true,
+				dmFriendsOnly: false,
 				showDiagModal: false,
 				diagReportText: '',
 				showMigrationModal: false,
@@ -127,8 +137,30 @@
 		},
 		onShow() {
 			this.reminderOn = isCourseReminderEnabled();
+			if (!uni.getStorageSync('isDemoMode')) {
+				fetchDmPrivacy().then((r) => {
+					if (r && typeof r.dmFriendsOnly === 'boolean') this.dmFriendsOnly = r.dmFriendsOnly;
+				}).catch(() => {});
+			}
 		},
 		methods: {
+			async onToggleDmPrivacy(e) {
+				const on = !!(e && e.detail && e.detail.value);
+				if (uni.getStorageSync('isDemoMode')) {
+					this.dmFriendsOnly = false;
+					uni.showToast({ title: '演示账号暂不支持修改隐私设置', icon: 'none' });
+					return;
+				}
+				this.dmFriendsOnly = on;
+				try {
+					const r = await setDmPrivacy(on);
+					this.dmFriendsOnly = !!(r && r.dmFriendsOnly);
+					uni.showToast({ title: (r && r.message) || (on ? '已开启仅好友可私信' : '已恢复全校可私信'), icon: 'none' });
+				} catch (err) {
+					this.dmFriendsOnly = !on;
+					uni.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
+				}
+			},
 			onToggleReminder(e) {
 				const on = !!(e && e.detail && e.detail.value);
 				this.reminderOn = on;

@@ -81,17 +81,6 @@
 								icon: 'none',
 								duration: 2800
 							});
-							// #ifdef APP-PLUS
-							try {
-								if (plus && plus.push && plus.push.createMessage) {
-									plus.push.createMessage(
-										`${sender}：${res.latestPreview || '发来一条新私信'}`,
-										JSON.stringify({ type: 'dm', roomId: res.latestRoomId }),
-										{ title: '航职校园 · 新私信', cover: false }
-									);
-								}
-							} catch (e) {}
-							// #endif
 						}
 					})
 					.catch(() => {});

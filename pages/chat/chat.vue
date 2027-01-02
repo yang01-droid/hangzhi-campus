@@ -15,8 +15,11 @@
 							<text v-else class="avatar-txt xxs">{{ avatarChar(activeDmRoom.title) }}</text>
 						</view>
 						<view class="dm-nav-meta">
-							<text class="dm-nav-title">{{ activeDmRoom.title }}</text>
-							<text class="dm-nav-sub">安全守护中</text>
+							<view class="dm-nav-title-row">
+								<text class="dm-nav-title">{{ activeDmRoom.title }}</text>
+								<text class="dm-friend-pill" v-if="activeDmRoom.isFriend || isStuFriend(activeDmPeerId)">好友</text>
+							</view>
+							<text class="dm-nav-sub">{{ (activeDmRoom.isFriend || isStuFriend(activeDmPeerId)) ? '校园好友 · 安全守护中' : '临时会话 · 安全守护中' }}</text>
 						</view>
 					</view>
 				</view>
@@ -44,6 +47,49 @@
 
 				<view class="dm-sys-pill" v-if="selfStuId !== '20241252'">
 					<text class="dm-sys-pill-txt">安全守护账号 20241252 已接入本次对话</text>
+				</view>
+
+				<!-- 陌生人防骚扰提示条（区分发送方 3 条限流 / 接收方一键拉黑） -->
+				<view
+					class="dm-stranger-bar"
+					:class="{ 'is-incoming': dmQuota.peerSentCount > 0 && dmQuota.mySentCount === 0 }"
+					v-if="activeDmPeerId && activeDmPeerId !== '20241252' && !dmQuota.isFriend && !isStuFriend(activeDmPeerId)"
+				>
+					<view class="dm-stranger-left">
+						<text class="dm-stranger-txt" v-if="dmQuota.peerSentCount > 0 && dmQuota.mySentCount === 0">
+							对方正在向你打招呼 · 回复即畅聊，不想被打扰可一键拉黑
+						</text>
+						<view class="dm-quota-row" v-else-if="!dmQuota.peerReplied">
+							<view class="dm-quota-dots">
+								<view
+									v-for="idx in dmQuota.maxBeforeReply"
+									:key="idx"
+									class="dm-quota-dot"
+									:class="{ active: idx <= dmQuota.remaining }"
+								></view>
+							</view>
+							<text class="dm-stranger-txt">对方回复前还可发 {{ dmQuota.remaining }} 条 · 回复后自动畅聊</text>
+						</view>
+						<text class="dm-stranger-txt" v-else>常联系可加为好友，头像常驻私信页顶部</text>
+					</view>
+					<view class="dm-stranger-acts">
+						<view
+							class="dm-stranger-block-btn"
+							v-if="dmQuota.peerSentCount > 0 && dmQuota.mySentCount === 0"
+							@click="confirmToggleBlock(activeDmPeerId, activeDmRoom.title || activeDmPeerId)"
+						>
+							<text class="dm-stranger-block-txt">拉黑</text>
+						</view>
+						<view
+							class="dm-stranger-btn"
+							:class="{ sent: isFriendReqSent(activeDmPeerId) }"
+							@click="openFriendReqModal({ stuId: activeDmPeerId, userName: activeDmRoom.title })"
+						>
+							<text class="dm-stranger-btn-txt" :class="{ sent: isFriendReqSent(activeDmPeerId) }">
+								{{ isFriendReqSent(activeDmPeerId) ? '已申请' : '+ 好友' }}
+							</text>
+						</view>
+					</view>
 				</view>
 
 				<view class="empty dm-empty" v-if="!dmMessages.length && !dmLoading">
@@ -144,8 +190,8 @@
 						@click="switchSubTab('dm')"
 					>
 						<text class="hero-tab-txt">私信</text>
-						<view class="seg-badge" v-if="dmTotalUnread > 0">
-							<text class="seg-badge-txt">{{ dmTotalUnread > 99 ? '99+' : dmTotalUnread }}</text>
+						<view class="seg-badge" v-if="(dmTotalUnread + friendPendingIncoming.length) > 0">
+							<text class="seg-badge-txt">{{ (dmTotalUnread + friendPendingIncoming.length) > 99 ? '99+' : (dmTotalUnread + friendPendingIncoming.length) }}</text>
 						</view>
 					</view>
 					<view
@@ -190,7 +236,7 @@
 						<text class="hero-live-txt">{{ loading ? '同步中' : '刷新' }}</text>
 					</view>
 					<view class="hero-ico-btn" v-else @click="openNewDmModal">
-						<image class="hero-ico" :src="dmDarkIcoSvg" mode="aspectFit"></image>
+						<image class="hero-ico" :src="userPlusDarkSvg" mode="aspectFit"></image>
 					</view>
 				</view>
 			</view>
@@ -362,9 +408,18 @@
 									<text class="resolved-inline-badge" v-if="p.isResolved">✓ {{ resolvedBadgeText(p.tag) }}</text>
 									<text>{{ p.title }}</text>
 								</view>
-								<view class="post-content" :class="{ 'is-resolved': p.isResolved }" v-if="p.content">
+								<view class="post-content" :class="{ 'is-resolved': p.isResolved }" v-if="stripPostLocation(p.content)">
 									<text class="resolved-inline-badge" v-if="p.isResolved && !p.title">✓ {{ resolvedBadgeText(p.tag) }}</text>
-									<text>{{ p.content }}</text>
+									<text>{{ stripPostLocation(p.content) }}</text>
+								</view>
+
+								<!-- 关联校园地点定位胶囊（点击直达 3D 校园地图） -->
+								<view
+									class="post-loc-pill"
+									v-if="extractPostLocation(p)"
+									@click.stop="openPostLocationOnMap(extractPostLocation(p))"
+								>
+									<text class="post-loc-txt">📍 {{ extractPostLocation(p) }} · 地图查看 ›</text>
 								</view>
 
 								<!-- 帖子配图网格（1 图大图，2~4 图整齐宫格，点击全屏预览） -->
@@ -638,10 +693,105 @@
 							refresher-background="transparent"
 							@refresherrefresh="onPullRefreshDm"
 						>
-							<!-- 快捷搜索发起私信条 -->
-							<view class="dm-quick-bar" v-if="selfStuId" @click="openNewDmModal">
-								<image class="plaza-search-ico" :src="searchSvg" mode="aspectFit"></image>
-								<text class="dm-quick-txt">搜索同学姓名或学号，快速发起私信…</text>
+							<!-- 顶部常驻圆角搜索框：知道姓名或学号，一点即搜发起私信或加好友 -->
+							<view class="dm-top-search-box" v-if="selfStuId" @click="openNewDmModal">
+								<image class="dm-top-search-ico" :src="searchSvg" mode="aspectFit"></image>
+								<text class="dm-top-search-ph">搜索同学姓名或学号，快速发起私信...</text>
+							</view>
+
+							<!-- 有好友或新朋友申请时展示横向校园好友头像圈（点头像秒开聊，长按管理） -->
+							<view
+								class="friends-rail-wrap"
+								v-if="selfStuId && (friendsList.length > 0 || friendPendingIncoming.length > 0 || friendPendingOutgoing.length > 0)"
+							>
+								<scroll-view scroll-x class="friends-rail-scroll" :show-scrollbar="false">
+									<view class="friends-rail-row">
+										<!-- 最左侧：+ 加好友虚线圆 -->
+										<view class="frail-item" @click="openNewDmModal">
+											<view class="frail-ring add">
+												<image class="frail-add-ico" :src="userPlusDarkSvg" mode="aspectFit"></image>
+											</view>
+											<text class="frail-name add">加好友</text>
+										</view>
+
+										<!-- 有新朋友申请或待通过时展示红点头像圈 -->
+										<view
+											class="frail-item"
+											v-if="friendPendingIncoming.length > 0 || friendPendingOutgoing.length > 0"
+											@click="toggleInlineRequests"
+										>
+											<view class="frail-ring req">
+												<image class="frail-add-ico" :src="userPlusAmberSvg" mode="aspectFit"></image>
+												<view class="frail-red-dot" v-if="friendPendingIncoming.length > 0">
+													<text class="frail-red-txt">{{ friendPendingIncoming.length > 99 ? '99+' : friendPendingIncoming.length }}</text>
+												</view>
+											</view>
+											<text class="frail-name req">新朋友</text>
+										</view>
+
+										<!-- 已加校园好友圆形头像列表：单击秒开聊，长按删好友 -->
+										<view
+											class="frail-item"
+											v-for="f in friendsList"
+											:key="f.stuId"
+											@click="startDmWithUser(f.stuId, f.userName)"
+											@longpress="onLongPressFriendAvatar(f)"
+										>
+											<view class="frail-ring friend">
+												<view class="frail-avatar-inner" :style="{ background: avatarBg(f.stuId || f.userName) }">
+													<image v-if="resolveAvatar(f.avatarUrl)" class="avatar-photo" :src="resolveAvatar(f.avatarUrl)" mode="aspectFill" @error="onAvatarError(f.avatarUrl)"></image>
+													<text v-else class="frail-avatar-txt">{{ avatarChar(f.userName || f.stuId) }}</text>
+												</view>
+											</view>
+											<text class="frail-name">{{ f.userName || f.displayName }}</text>
+										</view>
+									</view>
+								</scroll-view>
+							</view>
+
+							<!-- 页内直出「新朋友申请」卡片：无需弹层，一键同意 / 忽略 -->
+							<view
+								class="inline-req-card"
+								v-if="selfStuId && (friendPendingIncoming.length > 0 || (showInlineOutgoing && friendPendingOutgoing.length > 0))"
+							>
+								<view class="inline-req-head">
+									<text class="inline-req-title">新朋友验证</text>
+									<text class="inline-req-count" v-if="friendPendingIncoming.length">{{ friendPendingIncoming.length }} 条待处理</text>
+								</view>
+								<view class="inline-req-row" v-for="rq in friendPendingIncoming" :key="'in-' + rq.id">
+									<view class="avatar-circle sm" :style="{ background: avatarBg(rq.fromStuId || rq.fromName) }">
+										<image v-if="resolveAvatar(rq.fromAvatar)" class="avatar-photo" :src="resolveAvatar(rq.fromAvatar)" mode="aspectFill" @error="onAvatarError(rq.fromAvatar)"></image>
+										<text v-else class="avatar-txt sm">{{ avatarChar(rq.fromName || rq.fromStuId) }}</text>
+									</view>
+									<view class="friend-meta">
+										<text class="friend-name">{{ rq.fromDisplay || rq.fromName }}</text>
+										<text class="friend-sub">{{ rq.note || '请求添加你为校园好友' }}</text>
+									</view>
+									<view class="friend-acts">
+										<view class="u-del-btn" @click="handleRespondFriendReq(rq, 'reject')">
+											<text class="u-del-txt">忽略</text>
+										</view>
+										<view class="u-accept-btn" @click="handleRespondFriendReq(rq, 'accept')">
+											<text class="u-accept-txt">同意</text>
+										</view>
+									</view>
+								</view>
+								<view class="inline-req-row" v-if="showInlineOutgoing" v-for="rq in friendPendingOutgoing" :key="'out-' + rq.id">
+									<view class="avatar-circle sm" :style="{ background: avatarBg(rq.toStuId || rq.toName) }">
+										<image v-if="resolveAvatar(rq.toAvatar)" class="avatar-photo" :src="resolveAvatar(rq.toAvatar)" mode="aspectFill" @error="onAvatarError(rq.toAvatar)"></image>
+										<text v-else class="avatar-txt sm">{{ avatarChar(rq.toName || rq.toStuId) }}</text>
+									</view>
+									<view class="friend-meta">
+										<text class="friend-name">{{ rq.toDisplay || rq.toName }}</text>
+										<text class="friend-sub">已发出好友申请，等待对方通过</text>
+									</view>
+									<text class="u-pending-tag">待通过</text>
+								</view>
+							</view>
+
+							<view class="dm-section-label-row" v-if="selfStuId && dmRooms.length">
+								<text class="dm-section-label">私信消息</text>
+								<text class="dm-section-count">{{ dmRooms.length }} 个会话</text>
 							</view>
 
 							<view class="block-manage-bar" v-if="blockedList.length" @click="showBlockListModal = true">
@@ -689,7 +839,10 @@
 								</view>
 								<view class="dm-room-info">
 									<view class="dm-room-top">
-										<text class="dm-room-name">{{ room.title }}</text>
+										<view class="dm-room-name-row">
+											<text class="dm-room-name">{{ room.title }}</text>
+											<text class="dm-room-friend-tag" v-if="room.isFriend || isStuFriend(room.peerStuId)">好友</text>
+										</view>
 										<text class="dm-room-time">{{ shortDateTime(room.lastMsgAt) }}</text>
 									</view>
 									<text class="dm-room-last" :class="{ unread: room.unreadCount > 0 }">
@@ -705,14 +858,14 @@
 				</swiper-item>
 			</swiper>
 
-			<!-- 右下角悬浮单手炭黑行动按钮（广场发帖 / 私信新建） -->
+			<!-- 右下角悬浮单手炭黑行动按钮（仅广场发帖；私信页改由顶部头像圈直达更清爽） -->
 			<view
 				class="community-fab"
-				v-if="(activeSubTab === 'posts' || activeSubTab === 'dm') && !showComposeModal && !detailPost && !showNewDmModal && !userCardTarget && !customSheet && !confirmDialog && !reportTarget && !showBlockListModal && !anonSafetyModal && !showAdminInbox && !showNotifModal"
-				@click="activeSubTab === 'posts' ? openComposeModal(false) : openNewDmModal()"
+				v-if="activeSubTab === 'posts' && !showComposeModal && !detailPost && !showNewDmModal && !showFriendsModal && !friendReqTarget && !userCardTarget && !customSheet && !confirmDialog && !reportTarget && !showBlockListModal && !anonSafetyModal && !showAdminInbox && !showNotifModal"
+				@click="openComposeModal(false)"
 			>
 				<text class="fab-plus">+</text>
-				<text class="fab-label">{{ activeSubTab === 'posts' ? '发帖' : '私信' }}</text>
+				<text class="fab-label">发帖</text>
 			</view>
 		</view>
 
@@ -813,6 +966,26 @@
 					</view>
 				</view>
 
+				<!-- 关联校园地点（失物招领 / 闲置自提可一键挂载 3D 地图定位） -->
+				<view class="compose-loc-wrap">
+					<text class="compose-loc-label" :class="{ 'is-dark': composeForm.anonymous }">
+						{{ composeLocationPoi ? ('📍 已关联：' + composeLocationPoi.shortName) : '📍 关联校园地点（选填，点击可直达 3D 地图）' }}
+					</text>
+					<scroll-view scroll-x class="compose-loc-scroll" :show-scrollbar="false">
+						<view class="compose-loc-row">
+							<view
+								v-for="cp in campusQuickPois"
+								:key="cp.id"
+								class="compose-loc-chip"
+								:class="{ active: composeLocationPoi && composeLocationPoi.id === cp.id, 'is-dark': composeForm.anonymous }"
+								@click="toggleComposeLocation(cp)"
+							>
+								<text class="compose-loc-txt" :class="{ active: composeLocationPoi && composeLocationPoi.id === cp.id, 'is-dark': composeForm.anonymous }">{{ cp.shortName }}</text>
+							</view>
+						</view>
+					</scroll-view>
+				</view>
+
 				<view class="compose-foot">
 					<text class="compose-count" :class="{ 'is-dark': composeForm.anonymous }">{{ composeForm.content.length }}/1000</text>
 					<view
@@ -875,9 +1048,17 @@
 							<text class="resolved-inline-badge" v-if="detailPost.isResolved">✓ {{ resolvedBadgeText(detailPost.tag) }}</text>
 							<text>{{ detailPost.title }}</text>
 						</view>
-						<view class="post-content detail-content" :class="{ 'is-resolved': detailPost.isResolved }" v-if="detailPost.content">
+						<view class="post-content detail-content" :class="{ 'is-resolved': detailPost.isResolved }" v-if="stripPostLocation(detailPost.content)">
 							<text class="resolved-inline-badge" v-if="detailPost.isResolved && !detailPost.title">✓ {{ resolvedBadgeText(detailPost.tag) }}</text>
-							<text>{{ detailPost.content }}</text>
+							<text>{{ stripPostLocation(detailPost.content) }}</text>
+						</view>
+
+						<view
+							class="post-loc-pill detail-loc-pill"
+							v-if="extractPostLocation(detailPost)"
+							@click.stop="openPostLocationOnMap(extractPostLocation(detailPost))"
+						>
+							<text class="post-loc-txt">📍 {{ extractPostLocation(detailPost) }} · 3D 地图导航 ›</text>
 						</view>
 
 						<view
@@ -1013,39 +1194,60 @@
 			</view>
 		</view>
 
-		<!-- ===================== 发起新私信弹窗 ===================== -->
+		<!-- ===================== 找同学直接聊 / 加好友弹窗 ===================== -->
 		<view class="modal-mask" v-if="showNewDmModal" @click="showNewDmModal = false">
 			<view class="modal-sheet new-dm-sheet" @click.stop>
+				<view class="sheet-handle"></view>
 				<view class="sheet-head">
-					<text class="sheet-title">发起私信</text>
-					<text class="sheet-close" @click="showNewDmModal = false">关闭</text>
+					<text class="sheet-title">找同学聊</text>
+					<view class="sheet-close-circle" @click="showNewDmModal = false">
+						<text class="sheet-close-x">×</text>
+					</view>
 				</view>
 
 				<view class="dm-search-row">
-					<input
-						class="dm-search-input"
-						v-model="dmUserQuery"
-						placeholder="搜索同学姓名或学号"
-						confirm-type="search"
-						@input="onDmSearchInput"
-						@confirm="loadDmUsers"
-					/>
+					<view class="dm-search-input-wrap">
+						<image class="dm-search-inner-ico" :src="searchSvg" mode="aspectFit"></image>
+						<input
+							class="dm-search-input-clean"
+							v-model="dmUserQuery"
+							:focus="showNewDmModal"
+							placeholder="输入同学姓名（≥2字）或学号（≥6位）"
+							confirm-type="search"
+							@input="onDmSearchInput"
+							@confirm="loadDmUsers"
+						/>
+					</view>
 					<view class="dm-search-btn" @click="loadDmUsers">
 						<text class="dm-search-btn-txt">搜索</text>
 					</view>
 				</view>
 
+				<view class="privacy-hint-pill">
+					<text class="privacy-hint-txt">知道姓名或学号即可直聊 · 陌生人回复前限 3 条打招呼防骚扰</text>
+				</view>
+
 				<view
-					class="dm-direct-btn"
-					v-if="dmUserQuery.trim() && /^[0-9A-Za-z]{4,20}$/.test(dmUserQuery.trim()) && dmUserQuery.trim() !== selfStuId"
-					@click="startDmWithUser(dmUserQuery.trim(), '')"
+					class="dm-direct-row"
+					v-if="dmUserQuery.trim() && /^[0-9A-Za-z]{6,20}$/.test(dmUserQuery.trim()) && dmUserQuery.trim() !== selfStuId"
 				>
-					<text class="dm-direct-txt">直接给学号 {{ dmUserQuery.trim() }} 发私信 →</text>
+					<view class="dm-direct-chip primary" @click="startDmWithUser(dmUserQuery.trim(), '')">
+						<text class="dm-direct-chip-txt primary">直接给 {{ maskStuId(dmUserQuery.trim()) }} 发私信 ›</text>
+					</view>
+					<view class="dm-direct-chip" @click="openFriendReqModal({ stuId: dmUserQuery.trim(), userName: dmUserQuery.trim() })">
+						<text class="dm-direct-chip-txt">+ 加好友</text>
+					</view>
 				</view>
 
 				<scroll-view scroll-y class="dm-user-list">
-					<view class="empty-sm" v-if="!dmCandidates.length && !dmUsersLoading">
-						<text class="empty-desc">暂无匹配同学，可直接输入对方学号发起私信</text>
+					<view class="friends-empty-box compact" v-if="!dmCandidates.length && !dmUsersLoading">
+						<view class="friends-empty-medallion blue sm">
+							<image class="friends-empty-svg sm" :src="usersBlueSvg" mode="aspectFit"></image>
+						</view>
+						<text class="friends-empty-title">{{ dmUserQuery.trim() ? '未找到已登录同学' : '知道姓名或学号，就能直接聊' }}</text>
+						<text class="friends-empty-desc">
+							{{ dmUserQuery.trim() ? '可直接输入完整学号发私信，对方登录后第一时间收到' : '无需互加微信/QQ；常联系的同学可点「+ 好友」常驻顶部' }}
+						</text>
 					</view>
 					<view
 						class="dm-user-row"
@@ -1058,12 +1260,180 @@
 							<text v-else class="avatar-txt sm">{{ avatarChar(u.userName || u.stuId) }}</text>
 						</view>
 						<view class="dm-user-meta">
-							<text class="dm-user-name">{{ u.userName || u.stuId }}</text>
-							<text class="dm-user-id">学号 {{ u.stuId }}</text>
+							<text class="dm-user-name">{{ u.displayName || u.userName || u.stuId }}</text>
+							<text class="dm-user-id">学号 {{ u.maskedStuId || maskStuId(u.stuId) }}</text>
 						</view>
-						<text class="dm-user-go">私信 ›</text>
+						<view class="dm-user-acts">
+							<text class="u-friend-tag" v-if="u.isFriend || isStuFriend(u.stuId)">好友</text>
+							<text class="u-pending-tag" v-else-if="u.pendingSent || isFriendReqSent(u.stuId)">已申请</text>
+							<view
+								v-else
+								class="u-dm-btn"
+								@click.stop="openFriendReqModal({ stuId: u.stuId, userName: u.userName || u.displayName })"
+							>
+								<text class="u-dm-txt">+ 好友</text>
+							</view>
+							<view class="u-chat-primary-btn" @click.stop="startDmWithUser(u.stuId, u.userName)">
+								<text class="u-chat-primary-txt">发私信</text>
+							</view>
+						</view>
 					</view>
 				</scroll-view>
+			</view>
+		</view>
+
+		<!-- ===================== 好友通讯录 & 新朋友抽屉 ===================== -->
+		<view class="modal-mask" v-if="showFriendsModal" @click="showFriendsModal = false">
+			<view class="modal-sheet friends-sheet" @click.stop>
+				<view class="sheet-handle"></view>
+				<view class="friends-sheet-head">
+					<view class="friends-seg">
+						<view
+							class="friends-seg-item"
+							:class="{ active: friendsTab === 'list' }"
+							@click="friendsTab = 'list'"
+						>
+							<text class="friends-seg-txt" :class="{ active: friendsTab === 'list' }">好友</text>
+							<text class="friends-seg-num" :class="{ active: friendsTab === 'list' }">{{ friendsList.length }}</text>
+						</view>
+						<view
+							class="friends-seg-item"
+							:class="{ active: friendsTab === 'requests' }"
+							@click="friendsTab = 'requests'"
+						>
+							<text class="friends-seg-txt" :class="{ active: friendsTab === 'requests' }">新朋友</text>
+							<view class="friends-seg-dot" v-if="friendPendingIncoming.length > 0">
+								<text class="friends-seg-dot-txt">{{ friendPendingIncoming.length }}</text>
+							</view>
+						</view>
+					</view>
+					<view class="friends-head-right">
+						<view class="friends-add-pill" @click="showFriendsModal = false; openNewDmModal()">
+							<text class="friends-add-pill-txt">+ 添加</text>
+						</view>
+						<view class="sheet-close-circle" @click="showFriendsModal = false">
+							<text class="sheet-close-x">×</text>
+						</view>
+					</view>
+				</view>
+
+				<!-- 好友列表 -->
+				<scroll-view scroll-y class="friends-scroll" v-if="friendsTab === 'list'">
+					<view class="friends-empty-box" v-if="!friendsList.length && !friendsLoading">
+						<view class="friends-empty-medallion blue">
+							<image class="friends-empty-svg" :src="usersBlueSvg" mode="aspectFit"></image>
+						</view>
+						<text class="friends-empty-title">还没有校园好友</text>
+						<text class="friends-empty-desc">通过姓名或学号搜索本校同学，或在广场/热聊点击头像发起好友申请</text>
+						<view class="friends-empty-cta" @click="showFriendsModal = false; openNewDmModal()">
+							<text class="friends-empty-cta-txt">+ 搜索添加同学</text>
+						</view>
+					</view>
+					<view class="friend-row" v-for="f in friendsList" :key="f.stuId">
+						<view class="avatar-circle sm" :style="{ background: avatarBg(f.stuId || f.userName) }">
+							<image v-if="resolveAvatar(f.avatarUrl)" class="avatar-photo" :src="resolveAvatar(f.avatarUrl)" mode="aspectFill" @error="onAvatarError(f.avatarUrl)"></image>
+							<text v-else class="avatar-txt sm">{{ avatarChar(f.userName || f.stuId) }}</text>
+						</view>
+						<view class="friend-meta">
+							<text class="friend-name">{{ f.displayName || f.userName }}</text>
+							<text class="friend-sub">校园好友 · {{ shortDateTime(f.createdAt) || '已互加' }}</text>
+						</view>
+						<view class="friend-acts">
+							<view class="u-add-btn" @click="showFriendsModal = false; startDmWithUser(f.stuId, f.userName)">
+								<text class="u-add-txt">发消息</text>
+							</view>
+							<view class="u-del-btn" @click="confirmRemoveFriend(f.stuId, f.displayName || f.userName)">
+								<text class="u-del-txt">删除</text>
+							</view>
+						</view>
+					</view>
+				</scroll-view>
+
+				<!-- 新朋友申请 -->
+				<scroll-view scroll-y class="friends-scroll" v-else>
+					<text class="freq-sec-title" v-if="friendPendingIncoming.length">收到的好友申请</text>
+					<view class="friend-row" v-for="rq in friendPendingIncoming" :key="'in-' + rq.id">
+						<view class="avatar-circle sm" :style="{ background: avatarBg(rq.fromStuId || rq.fromName) }">
+							<image v-if="resolveAvatar(rq.fromAvatar)" class="avatar-photo" :src="resolveAvatar(rq.fromAvatar)" mode="aspectFill" @error="onAvatarError(rq.fromAvatar)"></image>
+							<text v-else class="avatar-txt sm">{{ avatarChar(rq.fromName || rq.fromStuId) }}</text>
+						</view>
+						<view class="friend-meta">
+							<text class="friend-name">{{ rq.fromDisplay || rq.fromName }}</text>
+							<text class="friend-sub">{{ rq.note ? ('验证留言：' + rq.note) : '请求添加你为校园好友' }}</text>
+						</view>
+						<view class="friend-acts">
+							<view class="u-del-btn" @click="handleRespondFriendReq(rq, 'reject')">
+								<text class="u-del-txt">忽略</text>
+							</view>
+							<view class="u-accept-btn" @click="handleRespondFriendReq(rq, 'accept')">
+								<text class="u-accept-txt">同意</text>
+							</view>
+						</view>
+					</view>
+
+					<text class="freq-sec-title" v-if="friendPendingOutgoing.length">我发出的申请</text>
+					<view class="friend-row" v-for="rq in friendPendingOutgoing" :key="'out-' + rq.id">
+						<view class="avatar-circle sm" :style="{ background: avatarBg(rq.toStuId || rq.toName) }">
+							<image v-if="resolveAvatar(rq.toAvatar)" class="avatar-photo" :src="resolveAvatar(rq.toAvatar)" mode="aspectFill" @error="onAvatarError(rq.toAvatar)"></image>
+							<text v-else class="avatar-txt sm">{{ avatarChar(rq.toName || rq.toStuId) }}</text>
+						</view>
+						<view class="friend-meta">
+							<text class="friend-name">{{ rq.toDisplay || rq.toName }}</text>
+							<text class="friend-sub">{{ rq.note ? ('附言：' + rq.note) : '等待对方通过好友验证' }}</text>
+						</view>
+						<text class="u-pending-tag">待通过</text>
+					</view>
+
+					<view class="friends-empty-box" v-if="!friendPendingIncoming.length && !friendPendingOutgoing.length && !friendsLoading">
+						<view class="friends-empty-medallion amber">
+							<image class="friends-empty-svg" :src="userPlusAmberSvg" mode="aspectFit"></image>
+						</view>
+						<text class="friends-empty-title">暂无待处理申请</text>
+						<text class="friends-empty-desc">收到同学的好友验证申请后会在这里红点提醒</text>
+						<view class="friends-empty-cta ghost" @click="showFriendsModal = false; openNewDmModal()">
+							<text class="friends-empty-cta-txt ghost">去找同校同学 ›</text>
+						</view>
+					</view>
+				</scroll-view>
+			</view>
+		</view>
+
+		<!-- ===================== 发送好友验证留言弹窗 ===================== -->
+		<view class="modal-mask confirm-mask" v-if="friendReqTarget" @click="friendReqTarget = null">
+			<view class="freq-dialog" @click.stop>
+				<view class="freq-target-head">
+					<view class="avatar-circle sm" :style="{ background: avatarBg(friendReqTarget.stuId || friendReqTarget.userName) }">
+						<text class="avatar-txt sm">{{ avatarChar(friendReqTarget.userName || friendReqTarget.stuId) }}</text>
+					</view>
+					<view class="freq-target-meta">
+						<text class="freq-dialog-title">添加 {{ friendReqTarget.userName || '同学' }}</text>
+						<text class="freq-dialog-sub">通过后加入通讯录并解除打招呼限制</text>
+					</view>
+				</view>
+				<input
+					class="freq-note-input"
+					v-model="friendReqNote"
+					placeholder="写一句验证留言（选填，最多 60 字）"
+					:maxlength="60"
+				/>
+				<view class="freq-quick-row">
+					<view
+						class="freq-quick-chip"
+						v-for="q in friendQuickNotes"
+						:key="q"
+						@click="friendReqNote = q"
+					>
+						<text class="freq-quick-txt">{{ q }}</text>
+					</view>
+				</view>
+				<view class="freq-dialog-btns">
+					<view class="freq-btn cancel" @click="friendReqTarget = null">
+						<text class="freq-btn-txt">取消</text>
+					</view>
+					<view class="freq-btn submit" :class="{ disabled: friendReqSubmitting }" @click="submitFriendRequest">
+						<text class="freq-btn-txt submit">{{ friendReqSubmitting ? '发送中…' : '发送申请' }}</text>
+					</view>
+				</view>
 			</view>
 		</view>
 
@@ -1079,6 +1449,7 @@
 					<view class="uc-info">
 						<view class="uc-name-row">
 							<text class="uc-name">{{ userCardTarget.displayName || userCardTarget.userName || '同学' }}</text>
+							<text class="dm-friend-pill" v-if="isStuFriend(userCardTarget.stuId)">好友</text>
 							<text class="super-admin-badge" v-if="userCardTarget.senderRole === 'super'">超管</text>
 							<text class="admin-badge" v-else-if="userCardTarget.senderIsAdmin">管理员</text>
 						</view>
@@ -1086,8 +1457,20 @@
 					</view>
 				</view>
 
-				<view class="uc-primary-btn" v-if="userCardTarget.stuId && userCardTarget.stuId !== selfStuId" @click="triggerUserCardDm">
-					<text class="uc-primary-txt">发私信</text>
+				<view class="uc-main-row" v-if="userCardTarget.stuId && userCardTarget.stuId !== selfStuId">
+					<view class="uc-primary-btn uc-flex-btn" @click="triggerUserCardDm">
+						<text class="uc-primary-txt">发私信</text>
+					</view>
+					<view
+						class="uc-friend-btn uc-flex-btn"
+						:class="{ 'is-friend': isStuFriend(userCardTarget.stuId), 'is-sent': !isStuFriend(userCardTarget.stuId) && isFriendReqSent(userCardTarget.stuId) }"
+						v-if="userCardTarget.stuId !== '20241252'"
+						@click="triggerUserCardFriend"
+					>
+						<text class="uc-friend-txt" :class="{ 'is-friend': isStuFriend(userCardTarget.stuId), 'is-sent': !isStuFriend(userCardTarget.stuId) && isFriendReqSent(userCardTarget.stuId) }">
+							{{ isStuFriend(userCardTarget.stuId) ? '删除好友' : (isFriendReqSent(userCardTarget.stuId) ? '已发申请' : '+ 加好友') }}
+						</text>
+					</view>
 				</view>
 
 				<view class="uc-secondary-btn" v-if="userCardTarget.quoteMsg" @click="triggerUserCardQuote">
@@ -1436,6 +1819,7 @@
 <script>
 	import FloatingTabBar from '@/components/FloatingTabBar.vue';
 	import { consumeTabTransition, hideNativeTabBarOnce } from '@/utils/tabTransition.js';
+	import { CAMPUS_POIS } from '@/utils/campusMapData.js';
 	import {
 		adminAddAdmin,
 		adminBanChatUser,
@@ -1469,6 +1853,12 @@
 		reportAndFetchUsageStats,
 		reportCommunityContent,
 		resolveAdminInboxReport,
+		fetchFriendsData,
+		sendFriendRequest,
+		respondFriendRequest,
+		removeFriend,
+		fetchDmPrivacy,
+		setDmPrivacy,
 		resolvePostStatus,
 		searchDmUsers,
 		sendChatMessage,
@@ -1717,6 +2107,31 @@
 		'</svg>'
 	);
 
+	const USERS_BLUE_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+		'<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none">' +
+		'<circle cx="9.2" cy="8.5" r="3.2" stroke="#184A8C" stroke-width="1.9"/>' +
+		'<path d="M3.6 19C3.6 15.8 6.1 13.8 9.2 13.8C12.3 13.8 14.8 15.8 14.8 19" stroke="#184A8C" stroke-width="1.9" stroke-linecap="round"/>' +
+		'<circle cx="16.4" cy="9.5" r="2.4" stroke="#2563EB" stroke-width="1.8"/>' +
+		'<path d="M15.4 14.3C17.8 14.5 20.2 16 20.4 18.8" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/>' +
+		'</svg>'
+	);
+
+	const USER_PLUS_AMBER_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+		'<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none">' +
+		'<circle cx="9.8" cy="8.4" r="3.3" stroke="#D97706" stroke-width="1.9"/>' +
+		'<path d="M3.8 19C3.8 15.8 6.4 13.8 9.8 13.8C13.2 13.8 15.8 15.8 15.8 19" stroke="#D97706" stroke-width="1.9" stroke-linecap="round"/>' +
+		'<path d="M18.4 8.2V13.4M15.8 10.8H21" stroke="#D97706" stroke-width="2" stroke-linecap="round"/>' +
+		'</svg>'
+	);
+
+	const USER_PLUS_DARK_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+		'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none">' +
+		'<circle cx="9.8" cy="8.4" r="3.2" stroke="#111827" stroke-width="1.9"/>' +
+		'<path d="M4 18.8C4 15.8 6.5 13.9 9.8 13.9C13.1 13.9 15.6 15.8 15.6 18.8" stroke="#111827" stroke-width="1.9" stroke-linecap="round"/>' +
+		'<path d="M18.5 8.2V13.4M15.9 10.8H21.1" stroke="#111827" stroke-width="2" stroke-linecap="round"/>' +
+		'</svg>'
+	);
+
 	const POST_DRAFT_STORAGE_KEY = 'hz_post_compose_draft_v1';
 
 	export default {
@@ -1724,6 +2139,10 @@
 		data() {
 			return {
 				activeSubTab: 'posts', // 'posts' | 'chat' | 'dm'（广场第一位）
+				usersBlueSvg: USERS_BLUE_SVG,
+				userPlusAmberSvg: USER_PLUS_AMBER_SVG,
+				userPlusDarkSvg: USER_PLUS_DARK_SVG,
+				friendQuickNotes: ['同校同学，认识一下~', '关于广场帖子/闲置', '约自习/学习搭子'],
 				photoBtnSvg: PHOTO_BTN_SVG,
 				photoLightSvg: PHOTO_LIGHT_SVG,
 				maskSvg: MASK_SVG,
@@ -1807,6 +2226,8 @@
 				composeSubmitting: false,
 				draftRestoredBanner: false,
 				composeForm: { tag: '日常', title: '', content: '', anonymous: false },
+				composeLocationPoi: null,
+				campusQuickPois: CAMPUS_POIS.filter((p) => ['jingji_teaching', 'chongde_lib', 'canteen_center', 'campus_shops', 'express_station', 'dorm_female', 'dorm_tiangong', 'dorm_male', 'dorm_shenzhou', 'main_stadium', 'small_stadium', 'tuanjie_square'].includes(p.id)),
 				composeImages: [], // [{ localPath, remoteUrl, uploading }]
 				detailPost: null,
 				postComments: [],
@@ -1842,6 +2263,19 @@
 				reportSubmitting: false,
 				blockedList: [],
 				showBlockListModal: false,
+				// 校园好友通讯录与申请
+				friendsList: [],
+				friendPendingIncoming: [],
+				friendPendingOutgoing: [],
+				friendsLoading: false,
+				showFriendsModal: false,
+				showInlineOutgoing: false,
+				friendsTab: 'list', // 'list' | 'requests'
+				friendReqTarget: null,
+				friendReqNote: '',
+				friendReqSubmitting: false,
+				dmFriendsOnly: false,
+				dmQuota: { isFriend: true, peerReplied: true, mySentCount: 0, peerSentCount: 0, maxBeforeReply: 3, remaining: 3 },
 				showAdminInbox: false,
 				adminInboxLoading: false,
 				adminInboxStatus: 'open',
@@ -1881,6 +2315,16 @@
 					const hay = [p.title, p.content, p.displayName, p.tag].join(' ').toLowerCase();
 					return hay.includes(q);
 				});
+			},
+			activeDmPeerId() {
+				const room = this.activeDmRoom;
+				if (!room) return '';
+				if (room.peerStuId) return room.peerStuId;
+				if (!Array.isArray(room.members)) return '';
+				const others = room.members.filter((m) => m.stuId && m.stuId !== this.selfStuId && m.stuId !== '20241252');
+				if (others.length) return others[0].stuId;
+				const fb = room.members.find((m) => m.stuId && m.stuId !== this.selfStuId);
+				return fb ? fb.stuId : '';
 			}
 		},
 		watch: {
@@ -1897,6 +2341,7 @@
 		onLoad() {
 			this.syncSelfRole();
 			this.loadBlockedList();
+			this.loadFriendsData();
 			this.refreshNotifCount();
 			this.refreshPosts();
 			uni.$on('hz_dm_unread', this.onGlobalDmUnread);
@@ -1905,6 +2350,7 @@
 			hideNativeTabBarOnce();
 			this.syncSelfRole();
 			this.loadBlockedList();
+			this.loadFriendsData();
 			this.refreshNotifCount();
 			const trans = consumeTabTransition(2);
 			try { uni.$emit('hz_tab_reset_chat', trans); } catch (e) {}
@@ -2041,6 +2487,7 @@
 						if (!this.posts.length) this.refreshPosts();
 					} else if (tab === 'dm') {
 						this.refreshDmRooms();
+						this.loadFriendsData();
 					}
 				}
 			},
@@ -2797,8 +3244,11 @@
 			async onPullRefreshDm() {
 				this.dmRefreshing = true;
 				try {
-					await this.refreshDmRooms(true);
-					await this.loadBlockedList();
+					await Promise.all([
+						this.refreshDmRooms(true),
+						this.loadBlockedList(),
+						this.loadFriendsData()
+					]);
 				} finally {
 					setTimeout(() => { this.dmRefreshing = false; }, 220);
 				}
@@ -3041,19 +3491,59 @@
 					uni.showToast({ title: '图片正在上传中，请稍候…', icon: 'none' });
 					return;
 				}
-				const content = String(this.composeForm.content || '').trim();
+				const baseContent = String(this.composeForm.content || '').trim();
+				const locSuffix = this.composeLocationPoi ? `\n📍 位置：${this.composeLocationPoi.shortName}` : '';
+				const content = (baseContent + locSuffix).trim();
 				const images = this.composeImages.map((x) => x.remoteUrl).filter(Boolean);
-				if (!content && !images.length) {
+				if (!baseContent && !images.length) {
 					uni.showToast({ title: '请填写内容或添加图片', icon: 'none' });
+					return;
+				}
+				// 演示账号（20280001）纯离线：不写入线上社区，直接生成本地预览帖方便体验地点跳转等交互
+				if (uni.getStorageSync('isDemoMode')) {
+					const wasAnon = !!this.composeForm.anonymous;
+					const localImages = this.composeImages.map((x) => x.remoteUrl || x.localPath).filter(Boolean);
+					const localPost = {
+						id: 'demo-local-' + Date.now(),
+						title: String(this.composeForm.title || '').trim(),
+						content,
+						tag: this.composeForm.tag || '日常',
+						images: localImages,
+						anonymous: wasAnon,
+						authorName: wasAnon ? '航职匿名同学' : (this.myName || '航职演示'),
+						authorClass: wasAnon ? '' : (this.myClass || '24智控4'),
+						authorStuId: wasAnon ? '' : '20280001',
+						isDemo: true,
+						isMine: true,
+						likeCount: 0,
+						commentCount: 0,
+						favCount: 0,
+						liked: false,
+						faved: false,
+						pinned: false,
+						createdAt: '刚刚（演示预览）'
+					};
+					this.clearComposeDraft();
+					this.showComposeModal = false;
+					this.composeForm.anonymous = false;
+					this.composeLocationPoi = null;
+					this.composeImages = [];
+					if (this.selectedPostTag !== '全部' && this.selectedPostTag !== localPost.tag) {
+						this.selectedPostTag = '全部';
+					}
+					this.posts.unshift(localPost);
+					this.triggerLightHaptic();
+					uni.showToast({ title: '演示模式仅本地预览，真实发帖请用学号登录', icon: 'none', duration: 2600 });
 					return;
 				}
 				this.composeSubmitting = true;
 				try {
-					const r = await createPost({ ...this.composeForm, images });
+					const r = await createPost({ ...this.composeForm, content, images });
 					const wasAnon = !!this.composeForm.anonymous;
 					this.clearComposeDraft();
 					this.showComposeModal = false;
 					this.composeForm.anonymous = false;
+					this.composeLocationPoi = null;
 					this.composeImages = [];
 					if (r && r.post) {
 						const matchFilter =
@@ -3075,6 +3565,28 @@
 				} finally {
 					this.composeSubmitting = false;
 				}
+			},
+			toggleComposeLocation(poi) {
+				if (this.composeLocationPoi && this.composeLocationPoi.id === poi.id) {
+					this.composeLocationPoi = null;
+				} else {
+					this.composeLocationPoi = poi;
+				}
+			},
+			extractPostLocation(p) {
+				const raw = String((p && p.content) || '');
+				const m = raw.match(/(?:^|\n)\s*📍\s*位置[:：]\s*([^\n]{1,24})\s*$/);
+				return m ? m[1].trim() : '';
+			},
+			stripPostLocation(rawContent) {
+				return String(rawContent || '').replace(/(?:^|\n)\s*📍\s*位置[:：]\s*[^\n]{1,24}\s*$/, '').trim();
+			},
+			openPostLocationOnMap(locName) {
+				const q = String(locName || '').trim();
+				if (!q) return;
+				uni.navigateTo({
+					url: `/pages/campus-map/campus-map?query=${encodeURIComponent(q)}&from=${encodeURIComponent('校园广场')}`
+				});
 			},
 			onTapPostCard(p) {
 				const now = Date.now();
@@ -3412,6 +3924,202 @@
 				if (!stuId) return false;
 				return this.blockedList.some((x) => x.stuId === stuId);
 			},
+			/* ==================== 校园好友通讯录与申请 ==================== */
+			async loadFriendsData() {
+				if (!this.selfStuId || uni.getStorageSync('isDemoMode')) {
+					if (!this.selfStuId) {
+						this.friendsList = [];
+						this.friendPendingIncoming = [];
+						this.friendPendingOutgoing = [];
+					}
+					return;
+				}
+				this.friendsLoading = true;
+				try {
+					const r = await fetchFriendsData();
+					if (r && r.ok) {
+						this.friendsList = r.friends || [];
+						this.friendPendingIncoming = r.pendingIncoming || [];
+						this.friendPendingOutgoing = r.pendingOutgoing || [];
+					}
+					fetchDmPrivacy().then((pr) => {
+						if (pr && typeof pr.dmFriendsOnly === 'boolean') this.dmFriendsOnly = pr.dmFriendsOnly;
+					}).catch(() => {});
+				} catch (e) {
+				} finally {
+					this.friendsLoading = false;
+				}
+			},
+			isStuFriend(stuId) {
+				if (!stuId) return false;
+				return this.friendsList.some((f) => f.stuId === stuId);
+			},
+			isFriendReqSent(stuId) {
+				if (!stuId) return false;
+				return this.friendPendingOutgoing.some((r) => r.toStuId === stuId);
+			},
+			maskStuId(id) {
+				const s = String(id || '').trim();
+				if (s.length <= 4) return s;
+				return s.slice(0, 2) + '****' + s.slice(-2);
+			},
+			openFriendsModal(tab = 'list') {
+				if (!this.selfStuId) {
+					uni.showToast({ title: '请先登录校园账号', icon: 'none' });
+					return;
+				}
+				this.triggerLightHaptic();
+				this.friendsTab = tab === 'requests' ? 'requests' : 'list';
+				this.showFriendsModal = true;
+				this.loadFriendsData();
+			},
+			toggleInlineRequests() {
+				this.triggerLightHaptic();
+				this.showInlineOutgoing = !this.showInlineOutgoing;
+				this.loadFriendsData();
+			},
+			openDmPrivacySheet() {
+				if (uni.getStorageSync('isDemoMode')) {
+					uni.showToast({ title: '演示账号暂不支持修改隐私开关', icon: 'none' });
+					return;
+				}
+				this.triggerLightHaptic();
+				this.customSheet = {
+					title: '私信防骚扰设置',
+					subtitle: '自由交流的同时，你可以随时按需收紧陌生人私信权限',
+					items: [
+						{
+							label: (!this.dmFriendsOnly ? '✓ ' : '') + '全校同学可私信（默认）',
+							desc: '知道姓名或学号即可联系；陌生人回复前最多先发 3 条打招呼',
+							onTap: () => this.applyDmPrivacy(false)
+						},
+						{
+							label: (this.dmFriendsOnly ? '✓ ' : '') + '仅好友可向我发起私信（免打扰）',
+							desc: '开启后陌生人无法直接私信，需先发送好友申请由你同意',
+							onTap: () => this.applyDmPrivacy(true)
+						}
+					]
+				};
+			},
+			async applyDmPrivacy(enabled) {
+				try {
+					const r = await setDmPrivacy(enabled);
+					this.dmFriendsOnly = !!(r && r.dmFriendsOnly);
+					this.triggerLightHaptic();
+					uni.showToast({ title: (r && r.message) || '已保存设置', icon: 'none', duration: 2400 });
+				} catch (e) {
+					uni.showToast({ title: (e && e.message) || '设置失败', icon: 'none' });
+				}
+			},
+			onLongPressFriendAvatar(f) {
+				if (!f || !f.stuId) return;
+				this.triggerLightHaptic();
+				this.customSheet = {
+					title: f.displayName || f.userName || '校园好友',
+					subtitle: '点击头像即可直接发起 1v1 私信',
+					items: [
+						{
+							label: '发送私信',
+							desc: '立即进入与对方的 1v1 聊天',
+							onTap: () => this.startDmWithUser(f.stuId, f.userName)
+						},
+						{
+							label: '删除好友',
+							desc: '从顶部好友圈移除对方',
+							danger: true,
+							onTap: () => this.confirmRemoveFriend(f.stuId, f.displayName || f.userName)
+						}
+					]
+				};
+			},
+			openFriendReqModal(target) {
+				if (!this.selfStuId) {
+					uni.showToast({ title: '请先登录校园账号', icon: 'none' });
+					return;
+				}
+				if (!target || !target.stuId || target.stuId === this.selfStuId) return;
+				if (this.isStuFriend(target.stuId)) {
+					uni.showToast({ title: '你们已经是好友了', icon: 'none' });
+					return;
+				}
+				if (uni.getStorageSync('isDemoMode')) {
+					uni.showToast({ title: '演示账号仅支持本地体验，加好友请用真实学号登录', icon: 'none', duration: 2400 });
+					return;
+				}
+				// 直接一键发送好友申请，零弹窗套娃
+				this.submitFriendRequest({
+					stuId: String(target.stuId).trim(),
+					userName: String(target.userName || target.displayName || target.stuId).trim()
+				});
+			},
+			async submitFriendRequest(directTarget) {
+				const t = directTarget || this.friendReqTarget;
+				if (!t || !t.stuId || this.friendReqSubmitting) return;
+				this.friendReqSubmitting = true;
+				this.friendReqTarget = null;
+				try {
+					const r = await sendFriendRequest({
+						targetStuId: t.stuId,
+						targetName: t.userName,
+						note: directTarget ? '' : this.friendReqNote
+					});
+					this.friendReqNote = '';
+					this.triggerLightHaptic();
+					uni.showToast({ title: (r && r.message) || '好友申请已发送', icon: 'none', duration: 2400 });
+					await this.loadFriendsData();
+					if (this.showNewDmModal && this.dmUserQuery.trim()) this.loadDmUsers();
+					if (this.activeDmRoom) this.refreshDmMessages();
+				} catch (e) {
+					uni.showToast({ title: (e && e.message) || '发送失败', icon: 'none' });
+				} finally {
+					this.friendReqSubmitting = false;
+				}
+			},
+			async handleRespondFriendReq(rq, action) {
+				if (!rq || !rq.id) return;
+				try {
+					const r = await respondFriendRequest({ requestId: rq.id, action });
+					this.triggerLightHaptic();
+					uni.showToast({ title: (r && r.message) || (action === 'accept' ? '已通过好友' : '已忽略'), icon: 'success' });
+					await this.loadFriendsData();
+					this.refreshDmRooms(true);
+				} catch (e) {
+					uni.showToast({ title: (e && e.message) || '操作失败', icon: 'none' });
+				}
+			},
+			confirmRemoveFriend(targetStuId, targetName) {
+				if (!targetStuId) return;
+				this.openConfirmDialog({
+					title: '删除好友',
+					content: `确认将「${targetName || targetStuId}」从校园好友通讯录移除？移除后仍可按陌生人规则私信。`,
+					confirmText: '确认删除',
+					danger: true,
+					onConfirm: async () => {
+						try {
+							await removeFriend(targetStuId);
+							await this.loadFriendsData();
+							if (this.activeDmRoom && this.activeDmPeerId === targetStuId) {
+								this.activeDmRoom.isFriend = false;
+								this.refreshDmMessages();
+							}
+							this.refreshDmRooms(true);
+							uni.showToast({ title: '已删除好友', icon: 'success' });
+						} catch (e) {
+							uni.showToast({ title: (e && e.message) || '删除失败', icon: 'none' });
+						}
+					}
+				});
+			},
+			triggerUserCardFriend() {
+				const t = this.userCardTarget;
+				this.userCardTarget = null;
+				if (!t || !t.stuId) return;
+				if (this.isStuFriend(t.stuId)) {
+					this.confirmRemoveFriend(t.stuId, t.displayName || t.userName || t.stuId);
+				} else {
+					this.openFriendReqModal({ stuId: t.stuId, userName: t.displayName || t.userName || t.stuId });
+				}
+			},
 			getActiveDmPeer() {
 				const room = this.activeDmRoom;
 				if (!room || !Array.isArray(room.members)) return null;
@@ -3430,6 +4138,18 @@
 					}
 				];
 				if (peer && peer.stuId && peer.stuId !== this.selfStuId) {
+					if (peer.stuId !== '20241252') {
+						const isFri = this.isStuFriend(peer.stuId) || !!(this.activeDmRoom && this.activeDmRoom.isFriend);
+						items.push({
+							label: isFri ? '删除好友' : (this.isFriendReqSent(peer.stuId) ? '已发送好友申请' : '加为校园好友'),
+							desc: isFri ? '从好友通讯录移除对方' : '通过后加入通讯录并解除陌生人打招呼限制',
+							danger: isFri,
+							onTap: () => {
+								if (isFri) this.confirmRemoveFriend(peer.stuId, peer.name || this.activeDmRoom.title || peer.stuId);
+								else this.openFriendReqModal({ stuId: peer.stuId, userName: peer.name || this.activeDmRoom.title || peer.stuId });
+							}
+						});
+					}
 					items.push({
 						label: '举报本次对话',
 						desc: '向校园管理员提交违规核查',
@@ -3519,6 +4239,7 @@
 						try {
 							await toggleBlockUser({ targetStuId, targetName, action: blocked ? 'unblock' : 'block' });
 							await this.loadBlockedList();
+							await this.loadFriendsData();
 							if (!blocked) {
 								this.posts = this.posts.filter((p) => p.stuId !== targetStuId);
 								this.messages = this.messages.filter((m) => m.revoked || m.stuId !== targetStuId);
@@ -3728,6 +4449,7 @@
 				try {
 					const r = await fetchDmMessages({ roomId: this.activeDmRoom.id, limit: 40 });
 					if (r.room) this.activeDmRoom = r.room;
+					if (r.strangerQuota) this.dmQuota = r.strangerQuota;
 					const list = (r.messages || []).slice().reverse();
 					this.dmMessages = list;
 					this.dmNewestId = list.length ? list[list.length - 1].id : 0;
@@ -3851,6 +4573,7 @@
 				try {
 					const r = await sendDmMessage(this.activeDmRoom.id, text);
 					this.dmDraft = '';
+					if (r && r.strangerQuota) this.dmQuota = r.strangerQuota;
 					if (r && r.message && !this.dmMessages.some((x) => x.id === r.message.id)) {
 						this.dmMessages.push(r.message);
 						this.dmNewestId = Math.max(this.dmNewestId, r.message.id);
@@ -5470,6 +6193,94 @@
 	.compose-img-plus { font-size: 22px; color: #64748B; line-height: 1; }
 	.compose-img-tip { font-size: 10px; color: #94A3B8; font-weight: 600; }
 
+	.post-loc-pill {
+		display: inline-flex;
+		align-items: center;
+		margin-top: 8px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		background-color: #EFF6FF;
+		border: 1px solid rgba(37, 99, 235, 0.16);
+	}
+
+	.post-loc-pill:active {
+		opacity: 0.72;
+	}
+
+	.detail-loc-pill {
+		margin-top: 10px;
+		padding: 5px 12px;
+	}
+
+	.post-loc-txt {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: #184A8C;
+	}
+
+	.compose-loc-wrap {
+		margin-top: 10px;
+	}
+
+	.compose-loc-label {
+		display: block;
+		font-size: 11.5px;
+		font-weight: 600;
+		color: #64748B;
+		margin-bottom: 6px;
+	}
+
+	.compose-loc-label.is-dark {
+		color: rgba(199, 210, 254, 0.78);
+	}
+
+	.compose-loc-scroll {
+		width: 100%;
+		white-space: nowrap;
+	}
+
+	.compose-loc-row {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: nowrap;
+		gap: 7px;
+		width: max-content;
+		padding-right: 8px;
+	}
+
+	.compose-loc-chip {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		height: 28px;
+		padding: 0 11px;
+		border-radius: 999px;
+		background-color: #F1F5F9;
+	}
+
+	.compose-loc-chip.is-dark {
+		background-color: rgba(255, 255, 255, 0.10);
+	}
+
+	.compose-loc-chip.active {
+		background-color: #184A8C;
+	}
+
+	.compose-loc-txt {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: #475569;
+		white-space: nowrap;
+	}
+
+	.compose-loc-txt.is-dark {
+		color: #E2E8F0;
+	}
+
+	.compose-loc-txt.active {
+		color: #FFFFFF;
+	}
+
 	.compose-foot {
 		margin-top: 14px;
 		display: flex;
@@ -7070,4 +7881,590 @@
 	.compose-draft-clear.is-dark {
 		color: #F9FAFB;
 	}
+
+	/* ==================== 私信顶部常驻搜索框 + 横向校园好友头像圈 & 页内验证卡 ==================== */
+	.dm-top-search-box {
+		height: 44px;
+		padding: 0 15px;
+		margin-bottom: 11px;
+		border-radius: 16px;
+		background-color: #FFFFFF;
+		border: 1px solid rgba(15, 23, 42, 0.055);
+		box-shadow: 0 4px 16px rgba(15, 23, 42, 0.035);
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		box-sizing: border-box;
+		transition: transform 0.14s ease, background-color 0.14s ease;
+	}
+	.dm-top-search-box:active {
+		transform: scale(0.985);
+		background-color: #F8FAFC;
+	}
+	.dm-top-search-ico {
+		width: 16px;
+		height: 16px;
+		opacity: 0.55;
+		flex-shrink: 0;
+	}
+	.dm-top-search-ph {
+		font-size: 13.5px;
+		color: #94A3B8;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.friends-rail-wrap {
+		background-color: #FFFFFF;
+		border-radius: 20px;
+		padding: 12px 0 12px;
+		margin-bottom: 11px;
+		border: 1px solid rgba(15, 23, 42, 0.045);
+		box-shadow: 0 4px 16px rgba(15, 23, 42, 0.035);
+	}
+	.friends-rail-scroll {
+		width: 100%;
+		white-space: nowrap;
+	}
+	.friends-rail-row {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: nowrap;
+		align-items: center;
+		gap: 14px;
+		width: max-content;
+		padding: 0 16px;
+	}
+	.frail-item {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		width: 60px;
+		flex-shrink: 0;
+	}
+	.frail-item:active { opacity: 0.78; transform: scale(0.95); }
+	.frail-ring {
+		position: relative;
+		width: 54px;
+		height: 54px;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+	}
+	.frail-ring.add {
+		background-color: #F8FAFC;
+		border: 1.5px dashed #CBD5E1;
+	}
+	.frail-ring.req {
+		background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+		border: 1.5px solid rgba(217, 119, 6, 0.35);
+	}
+	.frail-ring.friend {
+		padding: 2.5px;
+		background: linear-gradient(135deg, #2563EB 0%, #38BDF8 100%);
+	}
+	.frail-add-ico { width: 22px; height: 22px; display: block; }
+	.frail-avatar-inner {
+		width: 100%;
+		height: 100%;
+		border-radius: 50%;
+		border: 2px solid #FFFFFF;
+		box-sizing: border-box;
+		overflow: hidden;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.frail-avatar-txt { font-size: 18px; font-weight: 800; color: #FFFFFF; }
+	.frail-red-dot {
+		position: absolute;
+		top: -2px;
+		right: -2px;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 4px;
+		border-radius: 999px;
+		background-color: #EF4444;
+		border: 2px solid #FFFFFF;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.frail-red-txt { font-size: 10px; font-weight: 800; color: #FFFFFF; }
+	.frail-name {
+		margin-top: 6px;
+		width: 60px;
+		text-align: center;
+		font-size: 11.5px;
+		font-weight: 600;
+		color: #334155;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.frail-name.add { color: #111827; font-weight: 700; }
+	.frail-name.req { color: #D97706; font-weight: 700; }
+
+	.frail-empty-tip {
+		height: 54px;
+		padding: 0 16px;
+		border-radius: 27px;
+		background-color: #F8FAFC;
+		border: 1px solid #EEF2F6;
+		display: inline-flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 2px;
+		flex-shrink: 0;
+		margin-bottom: 18px;
+	}
+	.frail-empty-title { font-size: 13px; font-weight: 700; color: #1E293B; white-space: nowrap; }
+	.frail-empty-sub { font-size: 11px; color: #64748B; white-space: nowrap; }
+
+	.inline-req-card {
+		margin: 0 14px 12px;
+		background-color: #FFFFFF;
+		border-radius: 18px;
+		padding: 12px 14px 6px;
+		box-shadow: 0 3px 14px rgba(15, 23, 42, 0.045), 0 0 0 1px rgba(217, 119, 6, 0.14);
+	}
+	.inline-req-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 4px;
+	}
+	.inline-req-title { font-size: 13px; font-weight: 800; color: #111827; }
+	.inline-req-count {
+		font-size: 11px;
+		font-weight: 700;
+		color: #D97706;
+		background-color: #FEF3C7;
+		padding: 1.5px 8px;
+		border-radius: 999px;
+	}
+	.inline-req-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 9px 0;
+		border-top: 1px solid #F1F5F9;
+	}
+
+	.dm-section-label-row {
+		margin: 2px 18px 8px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.dm-section-label { font-size: 12px; font-weight: 700; color: #94A3B8; letter-spacing: 0.4px; }
+	.dm-section-count { font-size: 11px; color: #94A3B8; }
+	.dm-privacy-pill {
+		padding: 4px 10px;
+		border-radius: 999px;
+		background-color: #FFFFFF;
+		border: 1px solid rgba(15, 23, 42, 0.07);
+	}
+	.dm-privacy-pill.active {
+		background-color: #EFF6FF;
+		border-color: rgba(37, 99, 235, 0.22);
+	}
+	.dm-privacy-txt { font-size: 11px; font-weight: 700; color: #64748B; }
+	.dm-privacy-txt.active { color: #184A8C; }
+	.dm-stranger-bar.is-incoming {
+		background: linear-gradient(135deg, #FFFBF5 0%, #FFF7ED 100%);
+		border-color: rgba(217, 119, 6, 0.22);
+	}
+	.dm-stranger-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+	.dm-stranger-block-btn {
+		padding: 5px 10px;
+		border-radius: 999px;
+		background-color: #FEE2E2;
+	}
+	.dm-stranger-block-txt { font-size: 11.5px; font-weight: 700; color: #DC2626; }
+	.u-chat-primary-btn {
+		padding: 5px 12px;
+		border-radius: 999px;
+		background-color: #111827;
+	}
+	.u-chat-primary-txt { font-size: 12px; font-weight: 700; color: #FFFFFF; }
+
+	.fe-red-badge {
+		position: absolute;
+		top: -5px;
+		right: -5px;
+		min-width: 17px;
+		height: 17px;
+		padding: 0 4px;
+		border-radius: 999px;
+		background-color: #EF4444;
+		border: 1.5px solid #FFFFFF;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.fe-red-txt { font-size: 10px; font-weight: 800; color: #FFFFFF; }
+
+	.dm-nav-title-row, .dm-room-name-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.dm-friend-pill, .dm-room-friend-tag {
+		font-size: 10px;
+		font-weight: 700;
+		color: #184A8C;
+		background-color: rgba(24, 74, 140, 0.10);
+		padding: 1.5px 6px;
+		border-radius: 999px;
+		flex-shrink: 0;
+	}
+
+	.dm-stranger-bar {
+		margin: 4px 14px 10px;
+		padding: 10px 12px;
+		border-radius: 15px;
+		background: linear-gradient(135deg, #F8FAFF 0%, #EFF6FF 100%);
+		border: 1px solid rgba(37, 99, 235, 0.15);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.dm-stranger-left { flex: 1; min-width: 0; }
+	.dm-quota-row { display: flex; align-items: center; gap: 7px; }
+	.dm-quota-dots { display: flex; align-items: center; gap: 3.5px; flex-shrink: 0; }
+	.dm-quota-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background-color: rgba(37, 99, 235, 0.18);
+	}
+	.dm-quota-dot.active { background-color: #2563EB; }
+	.dm-stranger-txt { font-size: 12px; font-weight: 600; color: #334155; line-height: 1.4; }
+	.dm-stranger-btn {
+		padding: 5px 12px;
+		border-radius: 999px;
+		background-color: #111827;
+		flex-shrink: 0;
+	}
+	.dm-stranger-btn.sent { background-color: #E2E8F0; }
+	.dm-stranger-btn-txt { font-size: 11.5px; font-weight: 700; color: #FFFFFF; }
+	.dm-stranger-btn-txt.sent { color: #64748B; }
+
+	.sheet-close-circle {
+		width: 30px;
+		height: 30px;
+		border-radius: 50%;
+		background-color: #F3F4F6;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+	.sheet-close-circle:active { background-color: #E5E7EB; }
+	.sheet-close-x { font-size: 18px; font-weight: 500; color: #64748B; line-height: 1; margin-top: -1px; }
+
+	.dm-search-input-wrap {
+		flex: 1;
+		height: 40px;
+		border-radius: 13px;
+		background-color: #F3F4F6;
+		padding: 0 12px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.dm-search-inner-ico { width: 15px; height: 15px; opacity: 0.6; flex-shrink: 0; }
+	.dm-search-input-clean { flex: 1; height: 40px; font-size: 13.5px; color: #111827; }
+
+	.privacy-hint-pill {
+		margin-bottom: 10px;
+		padding: 6px 11px;
+		border-radius: 10px;
+		background-color: #F8FAFC;
+	}
+	.privacy-hint-txt { font-size: 11px; color: #64748B; }
+
+	.dm-direct-row {
+		display: flex;
+		gap: 8px;
+		margin-bottom: 10px;
+	}
+	.dm-direct-chip {
+		flex: 1;
+		height: 38px;
+		border-radius: 12px;
+		background-color: #F1F5F9;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.dm-direct-chip.primary { background-color: #111827; }
+	.dm-direct-chip-txt { font-size: 12.5px; font-weight: 700; color: #334155; }
+	.dm-direct-chip-txt.primary { color: #FFFFFF; }
+
+	.dm-user-acts, .friend-acts {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-shrink: 0;
+	}
+	.u-add-btn {
+		padding: 5px 11px;
+		border-radius: 999px;
+		background-color: #EFF6FF;
+		border: 1px solid rgba(37, 99, 235, 0.22);
+	}
+	.u-add-txt { font-size: 12px; font-weight: 700; color: #184A8C; }
+	.u-dm-btn {
+		padding: 5px 11px;
+		border-radius: 999px;
+		background-color: #F3F4F6;
+	}
+	.u-dm-txt { font-size: 12px; font-weight: 700; color: #374151; }
+	.u-accept-btn {
+		padding: 5px 13px;
+		border-radius: 999px;
+		background-color: #111827;
+	}
+	.u-accept-txt { font-size: 12px; font-weight: 700; color: #FFFFFF; }
+	.u-del-btn {
+		padding: 5px 10px;
+		border-radius: 999px;
+		background-color: #F3F4F6;
+	}
+	.u-del-txt { font-size: 12px; font-weight: 600; color: #6B7280; }
+	.u-friend-tag {
+		font-size: 11px;
+		font-weight: 700;
+		color: #059669;
+		background-color: #ECFDF5;
+		padding: 4px 9px;
+		border-radius: 999px;
+	}
+	.u-pending-tag {
+		font-size: 11px;
+		font-weight: 600;
+		color: #64748B;
+		background-color: #F1F5F9;
+		padding: 4px 9px;
+		border-radius: 999px;
+	}
+
+	.uc-main-row {
+		display: flex;
+		gap: 10px;
+		margin-bottom: 10px;
+	}
+	.uc-flex-btn {
+		flex: 1;
+		margin-bottom: 0 !important;
+	}
+	.uc-friend-btn {
+		height: 44px;
+		border-radius: 14px;
+		background-color: #EFF6FF;
+		border: 1px solid rgba(37, 99, 235, 0.22);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.uc-friend-btn.is-sent { background-color: #F3F4F6; border-color: transparent; }
+	.uc-friend-btn.is-friend { background-color: #FEF2F2; border-color: rgba(239, 68, 68, 0.18); }
+	.uc-friend-txt { font-size: 14.5px; font-weight: 700; color: #184A8C; }
+	.uc-friend-txt.is-sent { color: #6B7280; }
+	.uc-friend-txt.is-friend { color: #DC2626; }
+
+	.friends-sheet {
+		min-height: 48vh;
+		max-height: 80vh;
+		display: flex;
+		flex-direction: column;
+	}
+	.friends-sheet-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 14px;
+		gap: 10px;
+	}
+	.friends-seg {
+		display: flex;
+		align-items: center;
+		background-color: #F1F5F9;
+		border-radius: 999px;
+		padding: 3px;
+		gap: 2px;
+	}
+	.friends-seg-item {
+		padding: 6px 14px;
+		border-radius: 999px;
+		display: flex;
+		align-items: center;
+		gap: 5px;
+	}
+	.friends-seg-item.active {
+		background-color: #FFFFFF;
+		box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+	}
+	.friends-seg-txt { font-size: 13px; font-weight: 700; color: #64748B; }
+	.friends-seg-txt.active { color: #111827; }
+	.friends-seg-num { font-size: 11.5px; font-weight: 700; color: #94A3B8; }
+	.friends-seg-num.active { color: #184A8C; }
+	.friends-seg-dot {
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		border-radius: 999px;
+		background-color: #EF4444;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.friends-seg-dot-txt { font-size: 10px; font-weight: 800; color: #FFFFFF; }
+	.friends-head-right {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.friends-add-pill {
+		height: 30px;
+		padding: 0 11px;
+		border-radius: 999px;
+		background-color: #EFF6FF;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.friends-add-pill-txt { font-size: 12px; font-weight: 700; color: #184A8C; }
+	.friends-scroll { flex: 1; min-height: 34vh; max-height: 58vh; }
+
+	.friends-empty-box {
+		padding: 34px 20px 26px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+	}
+	.friends-empty-box.compact { padding: 26px 16px 20px; }
+	.friends-empty-medallion {
+		width: 58px;
+		height: 58px;
+		border-radius: 20px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-bottom: 14px;
+	}
+	.friends-empty-medallion.sm { width: 48px; height: 48px; border-radius: 16px; margin-bottom: 10px; }
+	.friends-empty-medallion.blue { background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%); }
+	.friends-empty-medallion.amber { background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%); }
+	.friends-empty-svg { width: 28px; height: 28px; }
+	.friends-empty-svg.sm { width: 22px; height: 22px; }
+	.friends-empty-title { font-size: 15.5px; font-weight: 800; color: #111827; }
+	.friends-empty-desc {
+		margin-top: 6px;
+		font-size: 12.5px;
+		color: #64748B;
+		line-height: 1.55;
+		max-width: 260px;
+	}
+	.friends-empty-cta {
+		margin-top: 18px;
+		height: 40px;
+		padding: 0 22px;
+		border-radius: 999px;
+		background-color: #111827;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		box-shadow: 0 6px 16px rgba(17, 24, 39, 0.16);
+	}
+	.friends-empty-cta.ghost {
+		background-color: #F3F4F6;
+		box-shadow: none;
+	}
+	.friends-empty-cta-txt { font-size: 13.5px; font-weight: 700; color: #FFFFFF; }
+	.friends-empty-cta-txt.ghost { color: #334155; }
+
+	.freq-sec-title {
+		display: block;
+		font-size: 12px;
+		font-weight: 700;
+		color: #64748B;
+		margin: 6px 0 8px;
+	}
+	.friend-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 11px 4px;
+		border-bottom: 1px solid #F1F5F9;
+	}
+	.friend-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+	.friend-name { font-size: 14.5px; font-weight: 700; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.friend-sub { font-size: 12px; color: #64748B; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+	.freq-dialog {
+		width: 86vw;
+		max-width: 348px;
+		background-color: #FFFFFF;
+		border-radius: 24px;
+		padding: 20px 18px 16px;
+		box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
+	}
+	.freq-target-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.freq-target-meta { flex: 1; min-width: 0; }
+	.freq-dialog-title { display: block; font-size: 16px; font-weight: 800; color: #111827; }
+	.freq-dialog-sub { display: block; margin-top: 2px; font-size: 11.5px; color: #64748B; line-height: 1.4; }
+	.freq-note-input {
+		margin-top: 14px;
+		height: 42px;
+		padding: 0 12px;
+		border-radius: 13px;
+		background-color: #F8FAFC;
+		border: 1px solid #E2E8F0;
+		font-size: 13.5px;
+		color: #0F172A;
+	}
+	.freq-quick-row {
+		margin-top: 10px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.freq-quick-chip {
+		padding: 5px 10px;
+		border-radius: 999px;
+		background-color: #F3F4F6;
+	}
+	.freq-quick-chip:active { background-color: #E5E7EB; }
+	.freq-quick-txt { font-size: 11.5px; font-weight: 600; color: #475569; }
+	.freq-dialog-btns {
+		margin-top: 16px;
+		display: flex;
+		gap: 10px;
+	}
+	.freq-btn {
+		flex: 1;
+		height: 42px;
+		border-radius: 13px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.freq-btn.cancel { background-color: #F1F5F9; }
+	.freq-btn.submit { background-color: #111827; }
+	.freq-btn.disabled { opacity: 0.5; }
+	.freq-btn-txt { font-size: 14px; font-weight: 700; color: #475569; }
+	.freq-btn-txt.submit { color: #FFFFFF; }
 </style>

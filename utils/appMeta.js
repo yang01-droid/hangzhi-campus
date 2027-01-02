@@ -7,7 +7,7 @@
  */
 
 export const APP_META_CONFIG = {
-	apiBaseUrl: 'https://htzy.work/hz'
+	apiBaseUrl: ''
 };
 
 const STORAGE_DEVICE_ID = 'hz_anon_device_id';
@@ -1030,13 +1030,19 @@ async function communityRequest(path, method = 'GET', data = null, withAdminHead
 				}
 				// 会话失效（换密钥 / 过期 / 被服务端作废）：清掉旧会话，用学校令牌重签一次后重试
 				const msg = (body && body.message) || '';
-				if (res.statusCode === 401 && /登录会话/.test(msg) && _retry < 1) {
-					clearUserSession();
-					ensureUserSession(true).then((tok) => {
-						if (!tok) { reject(new Error(msg)); return; }
-						communityRequest(path, method, data, withAdminHeader, _retry + 1).then(resolve, reject);
-					}, () => reject(new Error(msg)));
-					return;
+				if (res.statusCode === 401 && /登录会话/.test(msg)) {
+					if (uni.getStorageSync('isDemoMode')) {
+						reject(new Error('演示账号仅支持本地体验，参与社区互动请用真实学号登录'));
+						return;
+					}
+					if (_retry < 1) {
+						clearUserSession();
+						ensureUserSession(true).then((tok) => {
+							if (!tok) { reject(new Error(msg)); return; }
+							communityRequest(path, method, data, withAdminHeader, _retry + 1).then(resolve, reject);
+						}, () => reject(new Error(msg)));
+						return;
+					}
 				}
 				reject(new Error(msg || `请求失败 (${res.statusCode})`));
 			},
@@ -1314,6 +1320,56 @@ export function toggleBlockUser({ targetStuId, targetName = '', action = 'block'
 		targetStuId: String(targetStuId || '').trim(),
 		targetName: String(targetName || '').trim(),
 		action
+	});
+}
+
+export function fetchFriendsData() {
+	const me = getSelfIdentity();
+	if (!me.stuId) {
+		return Promise.resolve({ ok: true, friends: [], pendingIncoming: [], pendingOutgoing: [], pendingCount: 0 });
+	}
+	return communityRequest(`/api/v1/app/chat/friends/list?stuId=${encodeURIComponent(me.stuId)}`, 'GET');
+}
+
+export function sendFriendRequest({ targetStuId, targetName = '', note = '' }) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/friends/request', 'POST', {
+		deviceId: me.deviceId,
+		stuId: me.stuId,
+		targetStuId: String(targetStuId || '').trim(),
+		targetName: String(targetName || '').trim(),
+		note: String(note || '').trim().slice(0, 60)
+	});
+}
+
+export function respondFriendRequest({ requestId, action = 'accept' }) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/friends/respond', 'POST', {
+		stuId: me.stuId,
+		requestId: Number(requestId) || 0,
+		action
+	});
+}
+
+export function removeFriend(targetStuId) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/friends/remove', 'POST', {
+		stuId: me.stuId,
+		targetStuId: String(targetStuId || '').trim()
+	});
+}
+
+export function fetchDmPrivacy() {
+	const me = getSelfIdentity();
+	if (!me.stuId) return Promise.resolve({ ok: true, dmFriendsOnly: false });
+	return communityRequest(`/api/v1/app/chat/dm/privacy?stuId=${encodeURIComponent(me.stuId)}`, 'GET');
+}
+
+export function setDmPrivacy(dmFriendsOnly) {
+	const me = getSelfIdentity();
+	return communityRequest('/api/v1/app/chat/dm/privacy', 'POST', {
+		stuId: me.stuId,
+		dmFriendsOnly: !!dmFriendsOnly
 	});
 }
 
