@@ -110,7 +110,8 @@ export function clearAuthStorage() {
 		'secondClassToken', 'secondClassCache', 'xgJudgeCache', 'billCache',
 		'xgLeaveCache', 'xgHolidayCache', 'examScheduleCache', 'myCourses',
 		'userName', 'className', 'majorName', 'stuId', 'pwdCipher',
-		'myDormRoom', 'myDormPwd', 'myPhone', 'hz_user_session', 'hz_user_session_meta'
+		'myDormRoom', 'myDormPwd', 'myPhone', 'hz_user_session', 'hz_user_session_meta',
+		'hz_admin_token', 'hz_admin_session', 'hz_usage_stats_cache'
 	].forEach(k => uni.removeStorageSync(k));
 
 	// #ifdef APP-PLUS

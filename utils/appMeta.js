@@ -571,7 +571,8 @@ function handleDeviceKicked() {
 			'secondClassToken', 'secondClassCache', 'xgJudgeCache', 'billCache',
 			'xgLeaveCache', 'xgHolidayCache', 'examScheduleCache', 'myCourses',
 			'userName', 'className', 'majorName', 'stuId', 'pwdCipher',
-			'myDormRoom', 'myDormPwd', 'myPhone', 'hz_user_session', 'hz_user_session_meta'
+			'myDormRoom', 'myDormPwd', 'myPhone', 'hz_user_session', 'hz_user_session_meta',
+			'hz_admin_token', 'hz_admin_session', 'hz_usage_stats_cache'
 		].forEach((k) => uni.removeStorageSync(k));
 		const pages = getCurrentPages();
 		const cur = pages && pages.length > 0 ? pages[pages.length - 1].route : '';
@@ -726,10 +727,12 @@ export function fetchChatMessages(options) {
 		selfStuId = String(uni.getStorageSync('stuId') || '');
 	} catch (e) {}
 	if (selfStuId) q.push('stuId=' + encodeURIComponent(selfStuId));
+	const admHdr = getAdminSessionHeader() || {};
 	return new Promise((resolve, reject) => {
 		uni.request({
 			url: `${base}/api/v1/app/chat/list?${q.join('&')}`,
 			method: 'GET',
+			header: { ...admHdr },
 			timeout: 12000,
 			success: (res) => {
 				const body = parseJsonBody(res && res.data);
@@ -887,6 +890,15 @@ export function adminAddAdmin(stuId, note, adminToken) {
 /** 移除管理员 */
 export function adminRemoveAdmin(stuId, adminToken) {
 	return adminRequest('/api/v1/admin/admins/remove', 'POST', { stuId }, adminToken);
+}
+
+/** 超管专属：封禁或解封指定私信会话 */
+export function adminFreezeDmRoom({ roomId, frozen = true, reason = '' }, adminToken) {
+	return adminRequest('/api/v1/admin/dm/freeze', 'POST', {
+		roomId: Number(roomId),
+		frozen: !!frozen,
+		reason: String(reason || '').trim()
+	}, adminToken);
 }
 
 /* ---------------- 校园发帖广场 + 强制 20280001 三人群私信 ---------------- */
@@ -1063,14 +1075,14 @@ export function fetchPosts(options) {
 	if (o.before) q.push('before=' + Number(o.before));
 	q.push('deviceId=' + encodeURIComponent(me.deviceId));
 	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
-	return communityRequest(`/api/v1/app/chat/posts/list?${q.join('&')}`, 'GET');
+	return communityRequest(`/api/v1/app/chat/posts/list?${q.join('&')}`, 'GET', null, !!getAdminSessionHeader());
 }
 
 export function fetchPostDetail(postId) {
 	const me = getSelfIdentity();
 	const q = ['postId=' + Number(postId), 'deviceId=' + encodeURIComponent(me.deviceId)];
 	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
-	return communityRequest(`/api/v1/app/chat/posts/detail?${q.join('&')}`, 'GET');
+	return communityRequest(`/api/v1/app/chat/posts/detail?${q.join('&')}`, 'GET', null, !!getAdminSessionHeader());
 }
 
 export function resolvePostStatus(id, resolved = true) {
@@ -1158,7 +1170,7 @@ export function fetchPostComments(postId, limit = 60) {
 		'deviceId=' + encodeURIComponent(me.deviceId)
 	];
 	if (me.stuId) q.push('stuId=' + encodeURIComponent(me.stuId));
-	return communityRequest(`/api/v1/app/chat/posts/comments?${q.join('&')}`, 'GET');
+	return communityRequest(`/api/v1/app/chat/posts/comments?${q.join('&')}`, 'GET', null, !!getAdminSessionHeader());
 }
 
 export function createPostComment(postId, content, replyTo = null, anonymous = false) {

@@ -8,7 +8,7 @@
 				<view class="dm-nav-icon-btn" @click="closeDmRoom">
 					<image class="dm-nav-ico" :src="backSvg" mode="aspectFit"></image>
 				</view>
-				<view class="dm-nav-center">
+				<view class="dm-nav-center" @click="isSuperAdmin && activeDmPeerIdsText ? copyTextValue(activeDmPeerIdsText, '已复制学号') : null">
 					<view class="dm-nav-user">
 						<view class="avatar-circle xxs" :style="{ background: avatarBg(activeDmRoom.title) }">
 							<image v-if="resolveAvatar(activeDmRoom.avatarUrl)" class="avatar-photo" :src="resolveAvatar(activeDmRoom.avatarUrl)" mode="aspectFill" @error="onAvatarError(activeDmRoom.avatarUrl)"></image>
@@ -19,7 +19,10 @@
 								<text class="dm-nav-title">{{ activeDmRoom.title }}</text>
 								<text class="dm-friend-pill" v-if="activeDmRoom.isFriend || isStuFriend(activeDmPeerId)">好友</text>
 							</view>
-							<text class="dm-nav-sub">{{ (activeDmRoom.isFriend || isStuFriend(activeDmPeerId)) ? '校园好友 · 安全守护中' : '临时会话 · 安全守护中' }}</text>
+							<text class="dm-nav-sub" v-if="isSuperAdmin && activeDmPeerIdsText">
+								学号 {{ activeDmPeerIdsText }} · {{ activeDmRoom.isFrozen ? '已封禁' : ((activeDmRoom.isFriend || isStuFriend(activeDmPeerId)) ? '好友' : '临时会话') }}
+							</text>
+							<text class="dm-nav-sub" v-else>{{ activeDmRoom.isFrozen ? '该对话已被封禁' : ((activeDmRoom.isFriend || isStuFriend(activeDmPeerId)) ? '校园好友 · 安全守护中' : '临时会话 · 安全守护中') }}</text>
 						</view>
 					</view>
 				</view>
@@ -391,7 +394,7 @@
 											</view>
 											<view class="post-meta-sub">
 												<text class="post-time">{{ shortDateTime(p.createdAt) }}</text>
-												<text class="audit-real-badge" v-if="p.isAnonymous && p.realDisplayName">溯源·{{ p.realDisplayName }}</text>
+												<text class="audit-real-badge" v-if="p.isAnonymous && p.realDisplayName">溯源·{{ p.realDisplayName }}{{ p.realStuId ? ('(' + p.realStuId + ')') : '' }}</text>
 											</view>
 										</view>
 									</view>
@@ -558,7 +561,7 @@
 												@click.stop="onTapChatUser(m)"
 												@longpress.stop="onLongPressName(m)"
 											>{{ m.displayName || m.userName || '匿名同学' }}</text>
-											<text class="audit-real-badge" v-if="m.isAnonymous && m.realDisplayName">溯源·{{ m.realDisplayName }}</text>
+											<text class="audit-real-badge" v-if="m.isAnonymous && m.realDisplayName">溯源·{{ m.realDisplayName }}{{ m.realStuId ? ('(' + m.realStuId + ')') : '' }}</text>
 											<text class="msg-time">{{ shortTime(m.createdAt) }}</text>
 										</view>
 										<view
@@ -841,7 +844,7 @@
 									<view class="dm-room-top">
 										<view class="dm-room-name-row">
 											<text class="dm-room-name">{{ room.title }}</text>
-											<text class="dm-room-friend-tag" v-if="room.isFriend || isStuFriend(room.peerStuId)">好友</text>
+											<text class="dm-room-friend-tag" v-if="!(selfStuId === '20241252' && room.memberCount >= 3) && (room.isFriend || isStuFriend(room.peerStuId))">好友</text>
 										</view>
 										<text class="dm-room-time">{{ shortDateTime(room.lastMsgAt) }}</text>
 									</view>
@@ -1035,7 +1038,7 @@
 									</view>
 									<view class="post-meta-sub">
 										<text class="post-time">{{ shortDateTime(detailPost.createdAt) }}</text>
-										<text class="audit-real-badge" v-if="detailPost.isAnonymous && detailPost.realDisplayName">溯源·{{ detailPost.realDisplayName }}</text>
+										<text class="audit-real-badge" v-if="detailPost.isAnonymous && detailPost.realDisplayName">溯源·{{ detailPost.realDisplayName }}{{ detailPost.realStuId ? ('(' + detailPost.realStuId + ')') : '' }}</text>
 									</view>
 								</view>
 							</view>
@@ -1146,7 +1149,7 @@
 									<text class="anon-mini-badge" v-else-if="c.isAnonymous">匿名</text>
 									<text class="super-admin-badge" v-if="!c.isAnonymous && c.senderRole === 'super'">超管</text>
 									<text class="admin-badge" v-else-if="!c.isAnonymous && c.senderIsAdmin">管理员</text>
-									<text class="audit-real-badge" v-if="c.isAnonymous && c.realDisplayName">溯源·{{ c.realDisplayName }}</text>
+									<text class="audit-real-badge" v-if="c.isAnonymous && c.realDisplayName">溯源·{{ c.realDisplayName }}{{ c.realStuId ? ('(' + c.realStuId + ')') : '' }}</text>
 									<text class="post-time">{{ shortDateTime(c.createdAt) }}</text>
 								</view>
 								<view class="comment-ops" @click.stop>
@@ -1232,7 +1235,7 @@
 					v-if="dmUserQuery.trim() && /^[0-9A-Za-z]{6,20}$/.test(dmUserQuery.trim()) && dmUserQuery.trim() !== selfStuId"
 				>
 					<view class="dm-direct-chip primary" @click="startDmWithUser(dmUserQuery.trim(), '')">
-						<text class="dm-direct-chip-txt primary">直接给 {{ maskStuId(dmUserQuery.trim()) }} 发私信 ›</text>
+						<text class="dm-direct-chip-txt primary">直接给 {{ isSuperAdmin ? dmUserQuery.trim() : maskStuId(dmUserQuery.trim()) }} 发私信 ›</text>
 					</view>
 					<view class="dm-direct-chip" @click="openFriendReqModal({ stuId: dmUserQuery.trim(), userName: dmUserQuery.trim() })">
 						<text class="dm-direct-chip-txt">+ 加好友</text>
@@ -1261,7 +1264,7 @@
 						</view>
 						<view class="dm-user-meta">
 							<text class="dm-user-name">{{ u.displayName || u.userName || u.stuId }}</text>
-							<text class="dm-user-id">学号 {{ u.maskedStuId || maskStuId(u.stuId) }}</text>
+							<text class="dm-user-id">学号 {{ isSuperAdmin ? u.stuId : (u.maskedStuId || maskStuId(u.stuId)) }}</text>
 						</view>
 						<view class="dm-user-acts">
 							<text class="u-friend-tag" v-if="u.isFriend || isStuFriend(u.stuId)">好友</text>
@@ -1453,7 +1456,8 @@
 							<text class="super-admin-badge" v-if="userCardTarget.senderRole === 'super'">超管</text>
 							<text class="admin-badge" v-else-if="userCardTarget.senderIsAdmin">管理员</text>
 						</view>
-						<text class="uc-sub">航职校园社区成员 · 文明交流防诈骗</text>
+						<text class="uc-sub" v-if="isSuperAdmin && userCardTarget.stuId" @click="copyTextValue(userCardTarget.stuId, '已复制学号')">学号 {{ userCardTarget.stuId }} · 点击复制</text>
+						<text class="uc-sub" v-else>航职校园社区成员 · 文明交流防诈骗</text>
 					</view>
 				</view>
 
@@ -1823,6 +1827,7 @@
 	import {
 		adminAddAdmin,
 		adminBanChatUser,
+		adminFreezeDmRoom,
 		adminMuteChatUser,
 		adminRemoveAdmin,
 		adminRevokeChat,
@@ -2325,6 +2330,9 @@
 				if (others.length) return others[0].stuId;
 				const fb = room.members.find((m) => m.stuId && m.stuId !== this.selfStuId);
 				return fb ? fb.stuId : '';
+			},
+			activeDmPeerIdsText() {
+				return this.dmRoomIdsText(this.activeDmRoom);
 			}
 		},
 		watch: {
@@ -3963,6 +3971,14 @@
 				if (s.length <= 4) return s;
 				return s.slice(0, 2) + '****' + s.slice(-2);
 			},
+			copyTextValue(text, msg = '已复制') {
+				const s = String(text || '').trim();
+				if (!s) return;
+				uni.setClipboardData({
+					data: s,
+					success: () => uni.showToast({ title: msg, icon: 'none' })
+				});
+			},
 			openFriendsModal(tab = 'list') {
 				if (!this.selfStuId) {
 					uni.showToast({ title: '请先登录校园账号', icon: 'none' });
@@ -4082,6 +4098,10 @@
 					this.triggerLightHaptic();
 					uni.showToast({ title: (r && r.message) || (action === 'accept' ? '已通过好友' : '已忽略'), icon: 'success' });
 					await this.loadFriendsData();
+					if (action === 'accept' && this.activeDmRoom && this.activeDmPeerId && this.activeDmPeerId === rq.fromStuId) {
+						this.activeDmRoom.isFriend = true;
+						this.refreshDmMessages();
+					}
 					this.refreshDmRooms(true);
 				} catch (e) {
 					uni.showToast({ title: (e && e.message) || '操作失败', icon: 'none' });
@@ -4128,25 +4148,50 @@
 				const fallback = room.members.find((m) => m.stuId && m.stuId !== this.selfStuId);
 				return fallback || null;
 			},
+			dmRoomIdsText(room) {
+				if (!room) return '';
+				if (Array.isArray(room.members) && room.members.length) {
+					const nonSup = room.members.filter((m) => m && m.stuId && !m.isSupervisor && m.stuId !== this.selfStuId);
+					if (nonSup.length) return nonSup.map((m) => m.stuId).join(' / ');
+				}
+				return room.peerStuId || '';
+			},
 			openDmMoreSheet() {
 				const peer = this.getActiveDmPeer();
-				const items = [
-					{
-						label: '刷新对话消息',
-						desc: '拉取最新私信记录',
-						onTap: () => this.refreshDmMessages()
-					}
-				];
+				const room = this.activeDmRoom;
+				const idsText = this.activeDmPeerIdsText;
+				const items = [];
+				if (this.isSuperAdmin && idsText) {
+					items.push({
+						label: '复制对方学号 · ' + idsText,
+						desc: '点击复制到剪贴板，便于后台查询或管理',
+						onTap: () => this.copyTextValue(idsText, '已复制学号 ' + idsText)
+					});
+				}
+				items.push({
+					label: '刷新对话消息',
+					desc: '拉取最新私信记录',
+					onTap: () => this.refreshDmMessages()
+				});
+				if (this.isSuperAdmin && room && room.id) {
+					const frozen = !!room.isFrozen;
+					items.push({
+						label: frozen ? '解除本次私信封禁' : '封禁本次私信对话',
+						desc: frozen ? '恢复双方在该对话内正常发送消息' : '禁止该对话双方继续发送私信（仅超管可操作）',
+						danger: !frozen,
+						onTap: () => this.confirmToggleFreezeDmRoom(room, !frozen)
+					});
+				}
 				if (peer && peer.stuId && peer.stuId !== this.selfStuId) {
 					if (peer.stuId !== '20241252') {
-						const isFri = this.isStuFriend(peer.stuId) || !!(this.activeDmRoom && this.activeDmRoom.isFriend);
+						const isFri = this.isStuFriend(peer.stuId) || !!(room && room.isFriend);
 						items.push({
 							label: isFri ? '删除好友' : (this.isFriendReqSent(peer.stuId) ? '已发送好友申请' : '加为校园好友'),
 							desc: isFri ? '从好友通讯录移除对方' : '通过后加入通讯录并解除陌生人打招呼限制',
 							danger: isFri,
 							onTap: () => {
-								if (isFri) this.confirmRemoveFriend(peer.stuId, peer.name || this.activeDmRoom.title || peer.stuId);
-								else this.openFriendReqModal({ stuId: peer.stuId, userName: peer.name || this.activeDmRoom.title || peer.stuId });
+								if (isFri) this.confirmRemoveFriend(peer.stuId, peer.name || room.title || peer.stuId);
+								else this.openFriendReqModal({ stuId: peer.stuId, userName: peer.name || room.title || peer.stuId });
 							}
 						});
 					}
@@ -4155,10 +4200,10 @@
 						desc: '向校园管理员提交违规核查',
 						onTap: () => this.openReportSheet({
 							targetType: 'dm',
-							targetId: this.activeDmRoom ? this.activeDmRoom.id : 0,
+							targetId: room ? room.id : 0,
 							targetStuId: peer.stuId,
 							targetPreview: (this.dmMessages.slice(-2).map((x) => x.content || '[图片]').join(' / ')) || '私信对话',
-							targetLabel: peer.name || this.activeDmRoom.title || peer.stuId
+							targetLabel: peer.name || room.title || peer.stuId
 						})
 					});
 					if (peer.stuId !== '20241252') {
@@ -4167,15 +4212,39 @@
 							label: blocked ? '解除拉黑对方' : '拉黑对方',
 							desc: blocked ? '恢复接收对方私信与广场动态' : '屏蔽对方帖子、热聊发言并拒收私信',
 							danger: !blocked,
-							onTap: () => this.confirmToggleBlock(peer.stuId, peer.name || this.activeDmRoom.title || peer.stuId)
+							onTap: () => this.confirmToggleBlock(peer.stuId, peer.name || room.title || peer.stuId)
 						});
 					}
 				}
 				this.customSheet = {
 					title: '私信安全与管理',
-					subtitle: '如遇诈骗或违规言论可随时举报或拉黑',
+					subtitle: (this.isSuperAdmin && idsText) ? ('成员学号：' + idsText + ' · 如遇违规可直接封禁对话') : '如遇诈骗或违规言论可随时举报或拉黑',
 					items
 				};
+			},
+			confirmToggleFreezeDmRoom(room, freeze) {
+				if (!room || !room.id) return;
+				this.openConfirmDialog({
+					title: freeze ? '封禁本次私信对话' : '解除私信对话封禁',
+					content: freeze
+						? `确认封禁「${room.title || ('会话 #' + room.id)}」？封禁后双方将无法在该对话继续发消息。`
+						: `确认解除「${room.title || ('会话 #' + room.id)}」的封禁，恢复双方正常私信？`,
+					confirmText: freeze ? '确认封禁' : '确认解封',
+					danger: freeze,
+					onConfirm: async () => {
+						try {
+							const r = await adminFreezeDmRoom({ roomId: room.id, frozen: freeze, reason: freeze ? '违反社区私信规范' : '' });
+							if (this.activeDmRoom && this.activeDmRoom.id === room.id) {
+								this.activeDmRoom.isFrozen = !!(r && r.isFrozen);
+								this.activeDmRoom.frozenReason = (r && r.frozenReason) || '';
+							}
+							this.refreshDmRooms(true);
+							uni.showToast({ title: freeze ? '已封禁该私信对话' : '已解除对话封禁', icon: 'success' });
+						} catch (e) {
+							uni.showToast({ title: (e && e.message) || '操作失败', icon: 'none' });
+						}
+					}
+				});
 			},
 			openReportSheet(target) {
 				try { uni.hideKeyboard(); } catch (e) {}
@@ -8122,6 +8191,16 @@
 		padding: 1.5px 6px;
 		border-radius: 999px;
 		flex-shrink: 0;
+	}
+	.dm-room-stuid {
+		font-size: 10.5px;
+		font-weight: 600;
+		color: #94A3B8;
+		flex-shrink: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		max-width: 120px;
 	}
 
 	.dm-stranger-bar {
